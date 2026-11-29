@@ -8,6 +8,15 @@ export default {
   theme: {
     extend: {
       colors: {
+        navy: {
+          DEFAULT: '#071B3A',
+          dark: '#041126',
+          light: '#0e2b58',
+        },
+        brandblue: {
+          DEFAULT: '#1677D2',
+          light: '#EAF3FC',
+        },
         brand: {
           50: '#eff6ff',
           100: '#dbeafe',
@@ -19,7 +28,7 @@ export default {
           700: '#1d4ed8',
           800: '#1e40af',
           900: '#1e3a8a', // Deep Royal Blue
-          950: '#0f172a',
+          950: '#071B3A',
         },
         accent: {
           50: '#ecfeff',
