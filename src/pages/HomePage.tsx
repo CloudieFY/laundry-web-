@@ -32,6 +32,8 @@ import {
   Calculator,
   Gem,
   Users,
+  Tag,
+  Check,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
@@ -45,7 +47,8 @@ export const HomePage: React.FC = () => {
 
   // -------------------------------------------------------------
   // 1. Interactive Laundry Cost Estimator State (Matching Reference)
-  // Default values from screenshot: Shirt: 2 (₹100), Pant: 1 (₹60), T-Shirt: 0 (₹0) => Total = ₹160
+  // Items: Shirt, Pant, T-Shirt, Jacket, Kurta, Bedsheet
+  // Defaults: Shirt: 2, Pant: 1, T-Shirt: 0 (Total = 2*50 + 1*60 = ₹160)
   // -------------------------------------------------------------
   const [estimatorCounts, setEstimatorCounts] = useState<{ [key: string]: number }>({
     shirt: 2,
@@ -56,21 +59,14 @@ export const HomePage: React.FC = () => {
     bedsheet: 0,
   });
 
-  const [showMoreItems, setShowMoreItems] = useState(false);
-
-  const primaryEstimatorItems = [
-    { id: 'shirt', name: 'Shirt', price: 50, serviceId: 'dc-shirt' },
-    { id: 'pant', name: 'Pant', price: 60, serviceId: 'dc-pant' },
-    { id: 'tshirt', name: 'T-Shirt', price: 40, serviceId: 'dc-tshirt' },
+  const estimatorItems = [
+    { id: 'shirt', name: 'Shirt', price: 50, icon: '👔', serviceId: 'dc-shirt' },
+    { id: 'pant', name: 'Pant', price: 60, icon: '👖', serviceId: 'dc-pant' },
+    { id: 'tshirt', name: 'T-Shirt', price: 40, icon: '👕', serviceId: 'dc-tshirt' },
+    { id: 'jacket', name: 'Jacket', price: 150, icon: '🧥', serviceId: 'dc-blazer' },
+    { id: 'kurta', name: 'Kurta', price: 80, icon: '👘', serviceId: 'dc-kurta' },
+    { id: 'bedsheet', name: 'Bedsheet', price: 100, icon: '🛏️', serviceId: 'dc-bedsheet' },
   ];
-
-  const additionalEstimatorItems = [
-    { id: 'jacket', name: 'Jacket / Blazer', price: 150, serviceId: 'dc-blazer' },
-    { id: 'kurta', name: 'Kurta / Pajama', price: 80, serviceId: 'dc-kurta' },
-    { id: 'bedsheet', name: 'Bedsheet / Quilt', price: 100, serviceId: 'dc-bedsheet' },
-  ];
-
-  const allEstimatorItems = [...primaryEstimatorItems, ...additionalEstimatorItems];
 
   const updateEstimatorCount = (id: string, delta: number) => {
     setEstimatorCounts((prev) => {
@@ -81,13 +77,13 @@ export const HomePage: React.FC = () => {
   };
 
   const totalEstimatedItems = Object.values(estimatorCounts).reduce((a, b) => a + b, 0);
-  const totalEstimatedPrice = allEstimatorItems.reduce((sum, item) => {
+  const totalEstimatedPrice = estimatorItems.reduce((sum, item) => {
     return sum + (estimatorCounts[item.id] || 0) * item.price;
   }, 0);
 
   const handleProceedFromEstimator = () => {
     let addedAny = false;
-    allEstimatorItems.forEach((item) => {
+    estimatorItems.forEach((item) => {
       const count = estimatorCounts[item.id] || 0;
       if (count > 0) {
         const foundService = services.find((s) => s.id === item.serviceId) || {
@@ -150,7 +146,7 @@ export const HomePage: React.FC = () => {
   };
 
   // -------------------------------------------------------------
-  // 3. Area / Pincode Availability Checker
+  // 3. Area / Pincode Availability Checker State
   // -------------------------------------------------------------
   const [areaInput, setAreaInput] = useState('');
   const [checkStatus, setCheckStatus] = useState<{
@@ -403,7 +399,6 @@ export const HomePage: React.FC = () => {
                       (e.target as HTMLImageElement).src = '/images/catalog/shirt.jpg';
                     }}
                   />
-                  {/* Floating Circular Icon */}
                   <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
                     <Shirt className="w-4 h-4" />
                   </div>
@@ -437,7 +432,6 @@ export const HomePage: React.FC = () => {
                       (e.target as HTMLImageElement).src = '/images/industrial-washer.jpg';
                     }}
                   />
-                  {/* Floating Circular Icon */}
                   <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
                     <Droplets className="w-4 h-4" />
                   </div>
@@ -471,7 +465,6 @@ export const HomePage: React.FC = () => {
                       (e.target as HTMLImageElement).src = '/images/steam-press.jpg';
                     }}
                   />
-                  {/* Floating Circular Icon */}
                   <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
                     <Clock className="w-4 h-4" />
                   </div>
@@ -505,7 +498,6 @@ export const HomePage: React.FC = () => {
                       (e.target as HTMLImageElement).src = '/images/hero-studio.jpg';
                     }}
                   />
-                  {/* Floating Circular Icon */}
                   <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
                     <Crown className="w-4 h-4" />
                   </div>
@@ -568,7 +560,6 @@ export const HomePage: React.FC = () => {
                   <p className="text-[11px] text-slate-500 mt-1 max-w-[140px]">
                     Choose items &amp; schedule a pickup.
                   </p>
-                  {/* Subtle Right Arrow (Desktop) */}
                   <span className="hidden lg:block absolute -right-3 top-4 text-slate-300 font-bold">➔</span>
                 </div>
 
@@ -613,200 +604,254 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ========================================================= */}
-      {/* SECTION 6 & 7: 2-COLUMN ROW                               */}
-      {/* (Laundry Cost Estimator + From Stains to Spotless)        */}
+      {/* SECTION 6: LAUNDRY COST ESTIMATOR (Two-Column Section)    */}
+      {/* Left: Estimator Card | Right: Popular Services & Pricing  */}
       {/* ========================================================= */}
       <section id="estimator-section" className="py-6 sm:py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            {/* Left Card: Laundry Cost Estimator (Matching Reference) */}
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-7 flex flex-col justify-between">
+            {/* Left Card: Clean White Estimator Card with 6 Selectable Items */}
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-8 flex flex-col justify-between">
               <div>
-                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-lg sm:text-xl mb-1">
-                  <Calculator className="w-5 h-5 text-[#C59B48]" />
+                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-xl sm:text-2xl mb-1">
+                  <Calculator className="w-6 h-6 text-[#C59B48]" />
                   <span>Laundry Cost Estimator</span>
                 </div>
-                <p className="text-xs text-slate-500 mb-5">
+                <p className="text-xs sm:text-sm text-slate-500 mb-6">
                   Select items, add quantity and get an instant price.
                 </p>
 
-                {/* Selectable Items List */}
-                <div className="space-y-3">
-                  {primaryEstimatorItems.map((item) => {
+                {/* Grid of 6 Selectable Laundry Items */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {estimatorItems.map((item) => {
                     const count = estimatorCounts[item.id] || 0;
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0"
+                        className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${
+                          count > 0
+                            ? 'border-[#071B35] bg-[#FAF8F4] shadow-2xs'
+                            : 'border-slate-200/80 bg-white hover:border-slate-300'
+                        }`}
                       >
                         <div className="flex items-center space-x-2.5">
-                          <Shirt className="w-4 h-4 text-slate-400" />
-                          <span className="text-xs font-bold text-[#071B35]">{item.name}</span>
-                        </div>
-                        <div className="flex items-center space-x-4">
-                          <span className="text-xs font-extrabold text-slate-800">₹{item.price}</span>
-                          {/* Stepper */}
-                          <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 text-xs font-bold">
-                            <button
-                              onClick={() => updateEstimatorCount(item.id, -1)}
-                              className="text-slate-500 hover:text-rose-600 p-0.5"
-                            >
-                              -
-                            </button>
-                            <span className="w-4 text-center text-[#071B35]">{count}</span>
-                            <button
-                              onClick={() => updateEstimatorCount(item.id, 1)}
-                              className="text-slate-500 hover:text-[#071B35] p-0.5"
-                            >
-                              +
-                            </button>
+                          <span className="text-xl">{item.icon}</span>
+                          <div>
+                            <h4 className="text-xs font-bold text-[#071B35]">{item.name}</h4>
+                            <p className="text-xs font-extrabold text-slate-800">₹{item.price}</p>
                           </div>
+                        </div>
+
+                        {/* Stepper Buttons */}
+                        <div className="flex items-center space-x-2 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold">
+                          <button
+                            onClick={() => updateEstimatorCount(item.id, -1)}
+                            className="text-slate-500 hover:text-rose-600 transition-colors p-0.5"
+                            aria-label={`Decrease ${item.name}`}
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-4 text-center font-extrabold text-[#071B35]">
+                            {count}
+                          </span>
+                          <button
+                            onClick={() => updateEstimatorCount(item.id, 1)}
+                            className="text-slate-500 hover:text-[#071B35] transition-colors p-0.5"
+                            aria-label={`Increase ${item.name}`}
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
                         </div>
                       </div>
                     );
                   })}
-
-                  {/* Expandable Extra Items */}
-                  {showMoreItems &&
-                    additionalEstimatorItems.map((item) => {
-                      const count = estimatorCounts[item.id] || 0;
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between py-2 border-b border-slate-100 last:border-0 animate-in fade-in"
-                        >
-                          <div className="flex items-center space-x-2.5">
-                            <Layers className="w-4 h-4 text-slate-400" />
-                            <span className="text-xs font-bold text-[#071B35]">{item.name}</span>
-                          </div>
-                          <div className="flex items-center space-x-4">
-                            <span className="text-xs font-extrabold text-slate-800">₹{item.price}</span>
-                            <div className="flex items-center space-x-2 bg-slate-50 border border-slate-200 rounded-lg px-2 py-0.5 text-xs font-bold">
-                              <button
-                                onClick={() => updateEstimatorCount(item.id, -1)}
-                                className="text-slate-500 hover:text-rose-600 p-0.5"
-                              >
-                                -
-                              </button>
-                              <span className="w-4 text-center text-[#071B35]">{count}</span>
-                              <button
-                                onClick={() => updateEstimatorCount(item.id, 1)}
-                                className="text-slate-500 hover:text-[#071B35] p-0.5"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                  <button
-                    onClick={() => setShowMoreItems(!showMoreItems)}
-                    className="text-[11px] font-bold text-[#C59B48] hover:underline pt-1"
-                  >
-                    {showMoreItems ? '- Show fewer items' : '+ Add Jackets, Kurta, Bedsheets'}
-                  </button>
                 </div>
               </div>
 
               {/* Bottom Summary Bar */}
-              <div className="pt-5 mt-4 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-6 mt-6 border-t border-slate-100 flex items-center justify-between">
                 <div>
                   <p className="text-[10px] uppercase font-bold text-slate-400">Estimated Total</p>
-                  <p className="text-xl sm:text-2xl font-black text-[#071B35]">₹{totalEstimatedPrice}</p>
+                  <p className="text-2xl sm:text-3xl font-black text-[#071B35]">
+                    ₹{totalEstimatedPrice}
+                  </p>
                 </div>
 
                 <button
                   onClick={handleProceedFromEstimator}
-                  className="px-5 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5"
+                  className="px-6 py-3 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center space-x-2"
                 >
                   <span>Continue to Book</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Right Card: From Stains to Spotless (Draggable Slider + Copy) */}
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-7 flex flex-col md:flex-row items-center gap-6 justify-between">
-              {/* Draggable Slider Container */}
-              <div
-                ref={sliderRef}
-                onMouseDown={() => setIsDraggingSlider(true)}
-                onMouseUp={() => setIsDraggingSlider(false)}
-                onMouseLeave={() => setIsDraggingSlider(false)}
-                onMouseMove={handleMouseMove}
-                onTouchMove={handleTouchMove}
-                className="relative rounded-2xl overflow-hidden aspect-[16/12] w-full md:w-3/5 bg-slate-100 cursor-ew-resize select-none border border-slate-200 shrink-0"
-              >
-                {/* Full Clean Shirt Base */}
-                <img
-                  src="/images/after-shirt-half.jpg"
-                  alt="Spotless clean garment after treatment"
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/images/before-after-shirt.jpg';
-                  }}
-                />
-
-                {/* Stained Shirt Clipped Overlay */}
-                <div
-                  className="absolute inset-y-0 left-0 overflow-hidden"
-                  style={{ width: `${sliderPosition}%` }}
-                >
-                  <img
-                    src="/images/before-shirt-half.jpg"
-                    alt="Garment with stubborn stains before wash"
-                    className="h-full object-cover max-w-none"
-                    style={{
-                      width: sliderRef.current?.getBoundingClientRect().width || '100%',
-                    }}
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/before-after-shirt.jpg';
-                    }}
-                  />
+            {/* Right Card: Popular Services & Starting Prices Comparison Panel */}
+            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-8 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-lg sm:text-xl mb-1">
+                  <Tag className="w-5 h-5 text-[#C59B48]" />
+                  <span>Popular Services &amp; Starting Prices</span>
                 </div>
+                <p className="text-xs text-slate-500 mb-5">
+                  Transparent, verified pricing with zero hidden charges.
+                </p>
 
-                {/* "Before" Badge */}
-                <div className="absolute bottom-2.5 left-2.5 bg-black/75 text-white text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none">
-                  Before
-                </div>
+                {/* Item-Wise Starting Prices */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
+                    <div>
+                      <span className="font-bold text-[#071B35]">Dry Cleaning (Shirt / Pant)</span>
+                      <p className="text-[11px] text-slate-500">Starch finish &amp; hanger pack</p>
+                    </div>
+                    <span className="font-extrabold text-[#071B35] text-sm">From ₹50</span>
+                  </div>
 
-                {/* "After" Badge */}
-                <div className="absolute bottom-2.5 right-2.5 bg-[#071B35]/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full pointer-events-none">
-                  After
-                </div>
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
+                    <div>
+                      <span className="font-bold text-[#071B35]">Executive Suit / Blazer</span>
+                      <p className="text-[11px] text-slate-500">Form-fitted lapel steaming</p>
+                    </div>
+                    <span className="font-extrabold text-[#071B35] text-sm">From ₹150</span>
+                  </div>
 
-                {/* Divider Line & Knob */}
-                <div
-                  className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_rgba(0,0,0,0.4)] flex items-center justify-center pointer-events-none"
-                  style={{ left: `${sliderPosition}%` }}
-                >
-                  <div className="w-6 h-6 rounded-full bg-white text-[#071B35] shadow-md flex items-center justify-center text-[10px] font-bold border border-slate-200">
-                    ⟷
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
+                    <div>
+                      <span className="font-bold text-[#071B35]">Banarasi Saree Roll Press</span>
+                      <p className="text-[11px] text-slate-500">Zero-heat roll polish &amp; zari shine</p>
+                    </div>
+                    <span className="font-extrabold text-[#071B35] text-sm">From ₹50</span>
+                  </div>
+
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
+                    <div>
+                      <span className="font-bold text-[#071B35]">Heavy Blankets &amp; Quilts</span>
+                      <p className="text-[11px] text-slate-500">Ozone sanitized &amp; vacuum packed</p>
+                    </div>
+                    <span className="font-extrabold text-[#071B35] text-sm">From ₹120</span>
+                  </div>
+
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
+                    <div>
+                      <span className="font-bold text-[#071B35]">Everyday Wash &amp; Fold</span>
+                      <p className="text-[11px] text-slate-500">Hygienic enzyme wash by weight</p>
+                    </div>
+                    <span className="font-extrabold text-[#071B35] text-sm">₹35 / Kg</span>
                   </div>
                 </div>
               </div>
 
-              {/* Right Copy */}
-              <div className="space-y-3">
-                <h3 className="text-2xl sm:text-3xl font-extrabold text-[#071B35] tracking-tight leading-tight">
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                <button
+                  onClick={() => setCurrentView('services')}
+                  className="text-xs font-bold text-[#071B35] hover:text-[#C59B48] flex items-center space-x-1"
+                >
+                  <span>Explore Full Price Catalog</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[11px] text-slate-400">Rewa Local Rates</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ========================================================= */}
+      {/* SECTION 7: BEFORE AND AFTER TRANSFORMATION                */}
+      {/* ========================================================= */}
+      <section className="py-8 sm:py-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+              {/* Left Column: Draggable Slider */}
+              <div className="lg:col-span-7">
+                <div
+                  ref={sliderRef}
+                  onMouseDown={() => setIsDraggingSlider(true)}
+                  onMouseUp={() => setIsDraggingSlider(false)}
+                  onMouseLeave={() => setIsDraggingSlider(false)}
+                  onMouseMove={handleMouseMove}
+                  onTouchMove={handleTouchMove}
+                  className="relative rounded-2xl overflow-hidden aspect-[16/11] bg-slate-100 cursor-ew-resize select-none border border-slate-200 shadow-sm"
+                >
+                  {/* Clean Shirt Base */}
+                  <img
+                    src="/images/after-shirt-half.jpg"
+                    alt="Spotless clean garment after treatment"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = '/images/before-after-shirt.jpg';
+                    }}
+                  />
+
+                  {/* Stained Shirt Clipped Overlay */}
+                  <div
+                    className="absolute inset-y-0 left-0 overflow-hidden"
+                    style={{ width: `${sliderPosition}%` }}
+                  >
+                    <img
+                      src="/images/before-shirt-half.jpg"
+                      alt="Garment with stubborn stains before wash"
+                      className="h-full object-cover max-w-none"
+                      style={{
+                        width: sliderRef.current?.getBoundingClientRect().width || '100%',
+                      }}
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/before-after-shirt.jpg';
+                      }}
+                    />
+                  </div>
+
+                  {/* Before Badge */}
+                  <div className="absolute bottom-3 left-3 bg-black/80 text-white text-[10px] font-bold px-3 py-1 rounded-full pointer-events-none">
+                    Before
+                  </div>
+
+                  {/* After Badge */}
+                  <div className="absolute bottom-3 right-3 bg-[#071B35]/90 text-white text-[10px] font-bold px-3 py-1 rounded-full pointer-events-none">
+                    After
+                  </div>
+
+                  {/* Divider Handle */}
+                  <div
+                    className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_8px_rgba(0,0,0,0.5)] flex items-center justify-center pointer-events-none"
+                    style={{ left: `${sliderPosition}%` }}
+                  >
+                    <div className="w-8 h-8 rounded-full bg-white text-[#071B35] shadow-md flex items-center justify-center text-xs font-bold border border-slate-200">
+                      ⟷
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-slate-400 text-center mt-2.5">
+                  Drag the slider handle to inspect fabric transformation
+                </p>
+              </div>
+
+              {/* Right Column: Heading & Copy */}
+              <div className="lg:col-span-5 space-y-4">
+                <div className="flex items-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
+                  <span>TRANSFORMATION</span>
+                  <span className="w-8 h-[1px] bg-[#C59B48]"></span>
+                </div>
+
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-[#071B35] tracking-tight leading-tight">
                   From Stains <br />
                   <span className="text-[#C59B48]">to Spotless</span>
-                </h3>
-                <p className="text-xs text-slate-500 leading-relaxed max-w-xs">
-                  See the real difference with our professional cleaning.
+                </h2>
+
+                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
+                  See the real difference with our professional cleaning. Equipped with European steam technology and gentle eco-detergents to tackle stubborn coffee, oil and collar marks safely.
                 </p>
+
                 <div className="pt-2">
                   <button
-                    onClick={() => {
-                      const el = document.getElementById('facility');
-                      if (el) el.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="px-5 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5"
+                    onClick={() => setCurrentView('booking')}
+                    className="px-6 py-3 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs sm:text-sm font-bold transition-all shadow-xs flex items-center space-x-2"
                   >
                     <span>View More Results</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -837,10 +882,10 @@ export const HomePage: React.FC = () => {
               <div className="pt-2">
                 <button
                   onClick={() => setShowFacilityModal(true)}
-                  className="text-xs font-bold text-[#071B35] underline hover:text-[#C59B48] transition-colors flex items-center space-x-1"
+                  className="px-5 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5"
                 >
-                  <span>View Our Facility Details</span>
-                  <ArrowRight className="w-3 h-3" />
+                  <span>View Our Facility</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
