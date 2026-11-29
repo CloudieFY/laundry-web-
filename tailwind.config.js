@@ -9,9 +9,22 @@ export default {
     extend: {
       colors: {
         navy: {
-          DEFAULT: '#071B3A',
+          DEFAULT: '#071B35',
+          deep: '#071B35',
+          secondary: '#102B4C',
           dark: '#041126',
           light: '#0e2b58',
+        },
+        gold: {
+          DEFAULT: '#EBCB91',
+          champagne: '#EBCB91',
+          hover: '#dfbd7f',
+          dark: '#c59b48',
+        },
+        beige: {
+          DEFAULT: '#F5EFE5',
+          light: '#FAF8F4',
+          border: '#E7E1D8',
         },
         brandblue: {
           DEFAULT: '#1677D2',

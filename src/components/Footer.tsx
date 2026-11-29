@@ -20,7 +20,7 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer id="contact" className="bg-[#071B3A] text-slate-300 text-xs pt-16 pb-24 sm:pb-12 border-t border-slate-800">
+    <footer id="contact" className="bg-[#071B35] text-slate-300 text-xs pt-16 pb-24 sm:pb-12 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-800/80">
           {/* Column 1: Brand Info */}
@@ -45,7 +45,7 @@ export const Footer: React.FC = () => {
                 href="https://instagram.com"
                 target="_blank"
                 rel="noreferrer"
-                className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-[#1677D2] flex items-center justify-center transition-colors text-white"
+                className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-[#EBCB91] hover:text-[#071B35] flex items-center justify-center transition-colors text-white"
                 aria-label="Instagram"
               >
                 <Instagram className="w-4 h-4" />
@@ -54,7 +54,7 @@ export const Footer: React.FC = () => {
                 href="https://facebook.com"
                 target="_blank"
                 rel="noreferrer"
-                className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-[#1677D2] flex items-center justify-center transition-colors text-white"
+                className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-[#EBCB91] hover:text-[#071B35] flex items-center justify-center transition-colors text-white"
                 aria-label="Facebook"
               >
                 <Facebook className="w-4 h-4" />
@@ -88,10 +88,18 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <button
-                  onClick={() => scrollToSection('services-preview')}
+                  onClick={() => scrollToSection('service-cards')}
                   className="hover:text-white transition-colors"
                 >
                   Services
+                </button>
+              </li>
+              <li>
+                <button
+                  onClick={() => scrollToSection('estimator-section')}
+                  className="hover:text-white transition-colors"
+                >
+                  Pricing
                 </button>
               </li>
               <li>
@@ -108,14 +116,6 @@ export const Footer: React.FC = () => {
                   className="hover:text-white transition-colors"
                 >
                   About Us
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => scrollToSection('faq')}
-                  className="hover:text-white transition-colors"
-                >
-                  FAQ
                 </button>
               </li>
               <li>
@@ -168,32 +168,26 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Column 4: Get in Touch */}
+          {/* Column 4: Contact Us */}
           <div className="space-y-3">
-            <h4 className="text-white font-bold text-sm tracking-wide">Get in Touch</h4>
+            <h4 className="text-white font-bold text-sm tracking-wide">Contact Us</h4>
             <div className="space-y-3 text-slate-400">
               <div className="flex items-start space-x-2.5">
-                <MapPin className="w-4 h-4 text-[#1677D2] shrink-0 mt-0.5" />
+                <MapPin className="w-4 h-4 text-[#EBCB91] shrink-0 mt-0.5" />
                 <p className="leading-relaxed">
-                  Nehru Nagar, In Front of Apna Super Bazar, Near Gayatri School, Rewa (M.P.)
+                  Near Gayatri School, Nehru Nagar, in front of Apna Super Bazar, Rewa (M.P.)
                 </p>
               </div>
 
               <div className="flex items-center space-x-2.5">
-                <Phone className="w-4 h-4 text-[#1677D2] shrink-0" />
-                <div className="flex items-center space-x-2">
-                  <a href="tel:9893733683" className="hover:text-white font-medium">
-                    98937 33683
-                  </a>
-                  <span>,</span>
-                  <a href="tel:9329838804" className="hover:text-white font-medium">
-                    93298 38804
-                  </a>
-                </div>
+                <Phone className="w-4 h-4 text-[#EBCB91] shrink-0" />
+                <a href="tel:9893733683" className="hover:text-white font-medium">
+                  98937 33683
+                </a>
               </div>
 
               <div className="flex items-center space-x-2.5">
-                <Mail className="w-4 h-4 text-[#1677D2] shrink-0" />
+                <Mail className="w-4 h-4 text-[#EBCB91] shrink-0" />
                 <a href="mailto:info@thelaundrylounge.in" className="hover:text-white">
                   info@thelaundrylounge.in
                 </a>
@@ -212,7 +206,7 @@ export const Footer: React.FC = () => {
                 setCurrentView('admin-dashboard');
                 showToast('Switched to Admin Suite', 'info');
               }}
-              className="hover:text-sky-400 transition-colors flex items-center space-x-1"
+              className="hover:text-[#EBCB91] transition-colors flex items-center space-x-1"
             >
               <Shield className="w-3 h-3" />
               <span>Admin Portal</span>
