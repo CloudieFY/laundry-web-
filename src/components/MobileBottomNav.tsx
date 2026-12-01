@@ -1,77 +1,98 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
-import { Home, Shirt, CalendarCheck, Package, User } from 'lucide-react';
+import { Home, Shirt, Calendar, Truck, User } from 'lucide-react';
 
 interface MobileBottomNavProps {
   onOpenAuth: () => void;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenAuth }) => {
-  const { currentView, setCurrentView, currentUser, getCartCount } = useApp();
-  const cartCount = getCartCount();
+  const { currentView, setCurrentView, currentUser } = useApp();
 
   const handleNavClick = (view: any) => {
     setCurrentView(view);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handlePricingClick = () => {
+    if (currentView !== 'home') {
+      setCurrentView('home');
+      setTimeout(() => {
+        const el = document.getElementById('estimator-section');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 100);
+    } else {
+      const el = document.getElementById('estimator-section');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  };
+
+  const isAccountActive = currentView.includes('dashboard');
+
   return (
-    <div className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-slate-200/90 px-4 py-2 flex items-center justify-around shadow-2xl safe-area-bottom">
-      {/* Home */}
+    <nav
+      aria-label="Mobile Bottom Navigation"
+      className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xl border-t border-[#E7E1D8] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] grid grid-cols-5 gap-1 shadow-[0_-8px_24px_-6px_rgba(7,27,53,0.08)]"
+    >
+      {/* 1. Home */}
       <button
+        type="button"
         onClick={() => handleNavClick('home')}
-        className={`flex flex-col items-center justify-center p-1.5 transition-all ${
+        className={`min-h-[48px] flex flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all ${
           currentView === 'home'
-            ? 'text-sky-600 font-extrabold scale-105'
-            : 'text-slate-500 hover:text-slate-900 font-medium'
+            ? 'bg-[#FAF3E4] text-[#071B35] font-bold'
+            : 'text-slate-500 hover:text-[#071B35] font-medium'
         }`}
       >
         <Home className="w-5 h-5" />
-        <span className="text-[10px] mt-0.5">Home</span>
+        <span className="text-[10px] mt-0.5 leading-tight">Home</span>
       </button>
 
-      {/* Services */}
+      {/* 2. Services */}
       <button
+        type="button"
         onClick={() => handleNavClick('services')}
-        className={`flex flex-col items-center justify-center p-1.5 transition-all ${
+        className={`min-h-[48px] flex flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all ${
           currentView === 'services'
-            ? 'text-sky-600 font-extrabold scale-105'
-            : 'text-slate-500 hover:text-slate-900 font-medium'
+            ? 'bg-[#FAF3E4] text-[#071B35] font-bold'
+            : 'text-slate-500 hover:text-[#071B35] font-medium'
         }`}
       >
         <Shirt className="w-5 h-5" />
-        <span className="text-[10px] mt-0.5">Services</span>
+        <span className="text-[10px] mt-0.5 leading-tight">Services</span>
       </button>
 
-      {/* Center Action: Book Pickup */}
+      {/* 3. Pricing / Estimator */}
       <button
-        onClick={() => handleNavClick('booking')}
-        className="relative -top-4 flex flex-col items-center justify-center p-3.5 bg-gradient-to-r from-sky-600 via-sky-700 to-sky-800 rounded-full text-white shadow-xl shadow-sky-600/40 ring-4 ring-white active:scale-95 transition-all"
-        title="Schedule Pickup"
+        type="button"
+        onClick={handlePricingClick}
+        className="min-h-[48px] flex flex-col items-center justify-center rounded-xl px-1 py-1.5 text-slate-500 hover:text-[#071B35] font-medium transition-all"
       >
-        <CalendarCheck className="w-5 h-5" />
-        {cartCount > 0 && (
-          <span className="absolute -top-1 -right-1 bg-rose-500 text-white font-black text-[10px] w-5 h-5 rounded-full flex items-center justify-center ring-2 ring-white animate-bounce">
-            {cartCount}
-          </span>
-        )}
+        <Calendar className="w-5 h-5" />
+        <span className="text-[10px] mt-0.5 leading-tight">Pricing</span>
       </button>
 
-      {/* Orders / Tracking */}
+      {/* 4. Tracking */}
       <button
+        type="button"
         onClick={() => handleNavClick('tracking')}
-        className={`flex flex-col items-center justify-center p-1.5 transition-all ${
+        className={`min-h-[48px] flex flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all ${
           currentView === 'tracking'
-            ? 'text-sky-600 font-extrabold scale-105'
-            : 'text-slate-500 hover:text-slate-900 font-medium'
+            ? 'bg-[#FAF3E4] text-[#071B35] font-bold'
+            : 'text-slate-500 hover:text-[#071B35] font-medium'
         }`}
       >
-        <Package className="w-5 h-5" />
-        <span className="text-[10px] mt-0.5">Tracking</span>
+        <Truck className="w-5 h-5" />
+        <span className="text-[10px] mt-0.5 leading-tight">Tracking</span>
       </button>
 
-      {/* Profile / Dashboard */}
+      {/* 5. Account */}
       <button
+        type="button"
         onClick={() => {
           if (currentUser.role === 'customer') {
             handleNavClick('customer-dashboard');
@@ -85,17 +106,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({ onOpenAuth }) 
             onOpenAuth();
           }
         }}
-        className={`flex flex-col items-center justify-center p-1.5 transition-all ${
-          currentView.includes('dashboard')
-            ? 'text-sky-600 font-extrabold scale-105'
-            : 'text-slate-500 hover:text-slate-900 font-medium'
+        className={`min-h-[48px] flex flex-col items-center justify-center rounded-xl px-1 py-1.5 transition-all ${
+          isAccountActive
+            ? 'bg-[#FAF3E4] text-[#071B35] font-bold'
+            : 'text-slate-500 hover:text-[#071B35] font-medium'
         }`}
       >
         <User className="w-5 h-5" />
-        <span className="text-[10px] mt-0.5">
+        <span className="text-[10px] mt-0.5 leading-tight">
           {currentUser.role === 'customer' ? 'Account' : 'Portal'}
         </span>
       </button>
-    </div>
+    </nav>
   );
 };

@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Address, PaymentMethod, CartItem, Order } from '../types';
+import { markCartCheckoutStarted, recordEvent } from '../analytics/analyticsStore';
 
 export const BookingPage: React.FC = () => {
   const {
@@ -48,6 +49,10 @@ export const BookingPage: React.FC = () => {
   } = useApp();
 
   // Wizard current step: 1 to 5 (grouped smoothly for conversion)
+  React.useEffect(() => {
+    recordEvent('booking_form_started', { pageUrl: 'booking' });
+    markCartCheckoutStarted('booking');
+  }, []);
   // Step 1: Services & Items review
   // Step 2: Address & Pincode
   // Step 3: Pickup Slot & Delivery mode

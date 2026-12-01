@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { X, Trash2, Plus, Minus, ArrowRight, ShoppingBag, ShieldCheck, Sparkles } from 'lucide-react';
+import { markCartCheckoutStarted, recordEvent } from '../analytics/analyticsStore';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -10,6 +11,14 @@ interface CartDrawerProps {
 
 export const CartDrawer: React.FC<CartDrawerProps> = ({ isOpen, onClose, onProceedToCheckout }) => {
   const { cart, removeFromCart, updateCartQuantity, getCartSubtotal, businessSettings } = useApp();
+
+  useEffect(() => {
+    if (isOpen) {
+      recordEvent('view_cart', {
+        eventProperties: { itemCount: cart.reduce((s, i) => s + i.quantity, 0), subtotal: getCartSubtotal() },
+      });
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 

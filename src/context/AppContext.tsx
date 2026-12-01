@@ -40,6 +40,30 @@ import {
   SEED_EXPENSES,
   SEED_CUSTOMER_DUES,
 } from '../data/seedData';
+import {
+  markCartBookingCancelled,
+  markCartBookingCompleted,
+  recordEvent,
+} from '../analytics/analyticsStore';
+import { fetchNamespaceState, pushStateKey } from '../utils/dbSync';
+
+// One-time clean slate: wipe previously cached demo data from localStorage
+if (typeof window !== 'undefined' && !localStorage.getItem('tll_clean_slate_v2')) {
+  try {
+    Object.keys(localStorage).forEach((key) => {
+      if (
+        key.startsWith('laundry_lounge_') ||
+        key.startsWith('mbb_business_') ||
+        key.startsWith('tll_analytics_')
+      ) {
+        localStorage.removeItem(key);
+      }
+    });
+    localStorage.setItem('tll_clean_slate_v2', 'true');
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export type ActiveView =
   | 'home'
@@ -199,10 +223,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const saveLocal = (key: string, data: any) => {
     try {
       localStorage.setItem(`laundry_lounge_${key}`, JSON.stringify(data));
+      if (key !== 'currentUser' && key !== 'cart') {
+        pushStateKey('app', key, data);
+      }
     } catch (e) {
       console.error(e);
     }
   };
+
+  // Hydrate persisted app state from MongoDB when backend is connected
+  useEffect(() => {
+    fetchNamespaceState('app').then((remote) => {
+      if (!remote) return;
+      if (Array.isArray(remote.orders)) setOrders(remote.orders);
+      if (Array.isArray(remote.services) && remote.services.length > 0) setServices(remote.services);
+      if (Array.isArray(remote.customerDues)) setCustomerDues(remote.customerDues);
+      if (Array.isArray(remote.expenses)) setExpenses(remote.expenses);
+      if (Array.isArray(remote.accounts)) setAccounts(remote.accounts);
+      if (Array.isArray(remote.coupons)) setCoupons(remote.coupons);
+      if (Array.isArray(remote.addresses)) setAddresses(remote.addresses);
+      if (Array.isArray(remote.auditLogs)) setAuditLogs(remote.auditLogs);
+    });
+  }, []);
 
   // State
   const [currentUser, setCurrentUser] = useState<UserProfile>(() =>
@@ -477,11 +519,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ];
     });
     showToast(`Added ${service.name} to cart!`, 'success');
+    recordEvent('add_to_cart', {
+      pageUrl: currentView,
+      serviceId: service.id,
+      serviceName: service.name,
+      eventProperties: { quantity, unitPrice: finalPrice },
+    });
   };
 
   const removeFromCart = (serviceId: string) => {
+    const removed = cart.find((item) => item.serviceId === serviceId);
     setCart((prev) => prev.filter((item) => item.serviceId !== serviceId));
     showToast('Item removed from cart', 'info');
+    recordEvent('remove_from_cart', {
+      pageUrl: currentView,
+      serviceId,
+      serviceName: removed?.service.name,
+    });
   };
 
   const updateCartQuantity = (serviceId: string, delta: number) => {
@@ -775,6 +829,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     logAuditAction('Order Created', 'order', `Order ${orderNumber} created. Total ₹${effectiveTotal} (Paid: ₹${finalPaid}, Due: ₹${finalDue})`);
+    markCartBookingCompleted(newOrder.id, currentView);
+    if (finalPaid > 0 || newOrder.paymentStatus === 'Paid') {
+      recordEvent('payment_success', {
+        pageUrl: currentView,
+        bookingId: newOrder.id,
+        eventProperties: { amount: finalPaid || effectiveTotal, method: paymentMethod },
+        idempotencyKey: `payment_success_${newOrder.id}`,
+      });
+    }
     return newOrder;
   };
 
@@ -791,6 +854,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Order Status Updates
   const updateOrderStatus = (orderId: string, newStatus: OrderStatus, note?: string) => {
+    if (newStatus === 'Cancelled') {
+      markCartBookingCancelled(orderId, currentView);
+    }
     setOrders((prev) =>
       prev.map((order) => {
         if (order.id === orderId) {

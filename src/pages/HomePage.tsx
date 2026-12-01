@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import { useApp } from '../context/AppContext';
 import { WashingMachineSimulator } from '../components/WashingMachineSimulator';
+import { markCartCheckoutStarted, recordEvent } from '../analytics/analyticsStore';
 import {
   Sparkles,
   ArrowRight,
@@ -34,6 +35,8 @@ import {
   Users,
   Tag,
   Check,
+  Zap,
+  ShoppingBasket,
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
@@ -60,18 +63,40 @@ export const HomePage: React.FC = () => {
   });
 
   const estimatorItems = [
-    { id: 'shirt', name: 'Shirt', price: 50, icon: '👔', serviceId: 'dc-shirt' },
-    { id: 'pant', name: 'Pant', price: 60, icon: '👖', serviceId: 'dc-pant' },
-    { id: 'tshirt', name: 'T-Shirt', price: 40, icon: '👕', serviceId: 'dc-tshirt' },
-    { id: 'jacket', name: 'Jacket', price: 150, icon: '🧥', serviceId: 'dc-blazer' },
-    { id: 'kurta', name: 'Kurta', price: 80, icon: '👘', serviceId: 'dc-kurta' },
-    { id: 'bedsheet', name: 'Bedsheet', price: 100, icon: '🛏️', serviceId: 'dc-bedsheet' },
+    { id: 'shirt', name: 'Shirt', price: 50, icon: '👔', image: '/images/catalog/shirt.jpg', serviceId: 'dc-shirt' },
+    { id: 'pant', name: 'Pant', price: 60, icon: '👖', image: '/images/catalog/pant.jpg', serviceId: 'dc-pant' },
+    { id: 'tshirt', name: 'T-Shirt', price: 40, icon: '👕', image: '/images/catalog/tshirt.jpg', serviceId: 'dc-tshirt' },
+    { id: 'jacket', name: 'Jacket', price: 150, icon: '🧥', image: '/images/catalog/jacket.jpg', serviceId: 'dc-blazer' },
+    { id: 'kurta', name: 'Kurta', price: 80, icon: '👘', image: '/images/catalog/kurta.jpg', serviceId: 'dc-kurta' },
+    { id: 'bedsheet', name: 'Bedsheet', price: 100, icon: '🛏️', image: '/images/catalog/bedsheet.jpg', serviceId: 'dc-bedsheet' },
   ];
 
+  const estimatorOpenedLoggedRef = useRef(false);
+
   const updateEstimatorCount = (id: string, delta: number) => {
+    if (!estimatorOpenedLoggedRef.current) {
+      estimatorOpenedLoggedRef.current = true;
+      recordEvent('estimator_opened', { pageUrl: 'home' });
+    }
+    const itemMeta = estimatorItems.find((i) => i.id === id);
     setEstimatorCounts((prev) => {
       const current = prev[id] || 0;
       const next = Math.max(0, current + delta);
+      if (current === 0 && next > 0) {
+        recordEvent('estimator_item_added', {
+          pageUrl: 'home',
+          serviceId: itemMeta?.serviceId,
+          serviceName: itemMeta?.name,
+          eventProperties: { quantity: next, price: itemMeta?.price },
+        });
+      } else if (next !== current) {
+        recordEvent('estimator_quantity_updated', {
+          pageUrl: 'home',
+          serviceId: itemMeta?.serviceId,
+          serviceName: itemMeta?.name,
+          eventProperties: { previousQty: current, newQty: next },
+        });
+      }
       return { ...prev, [id]: next };
     });
   };
@@ -95,7 +120,7 @@ export const HomePage: React.FC = () => {
           price: item.price,
           unit: 'Piece',
           turnaroundHours: 48,
-          image: '/images/catalog/shirt.jpg',
+          image: item.image || '/images/catalog/shirt.jpg',
           active: true,
           featured: true,
         };
@@ -105,6 +130,7 @@ export const HomePage: React.FC = () => {
     });
 
     if (addedAny) {
+      markCartCheckoutStarted('home');
       confetti({
         particleCount: 80,
         spread: 60,
@@ -164,7 +190,16 @@ export const HomePage: React.FC = () => {
     }
 
     const serviceable = checkPincodeServiceability(clean);
-    if (serviceable || clean.includes('486') || clean.toLowerCase().includes('rewa') || clean.toLowerCase().includes('nagar')) {
+    const isAvailable =
+      serviceable ||
+      clean.includes('486') ||
+      clean.toLowerCase().includes('rewa') ||
+      clean.toLowerCase().includes('nagar');
+    recordEvent('pickup_availability_checked', {
+      pageUrl: 'home',
+      eventProperties: { queryLength: clean.length, available: Boolean(isAvailable) },
+    });
+    if (isAvailable) {
       setCheckStatus({
         tested: true,
         available: true,
@@ -214,6 +249,7 @@ export const HomePage: React.FC = () => {
   ];
 
   const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
+  const testimonialTouchStartX = useRef<number | null>(null);
 
   const prevTestimonial = () => {
     setActiveTestimonialIdx((prev) => (prev === 0 ? testimonials.length - 1 : prev - 1));
@@ -222,6 +258,48 @@ export const HomePage: React.FC = () => {
   const nextTestimonial = () => {
     setActiveTestimonialIdx((prev) => (prev === testimonials.length - 1 ? 0 : prev + 1));
   };
+
+  const handleTestimonialTouchStart = (e: React.TouchEvent) => {
+    testimonialTouchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleTestimonialTouchEnd = (e: React.TouchEvent) => {
+    if (testimonialTouchStartX.current === null) return;
+    const diff = testimonialTouchStartX.current - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 40) {
+      if (diff > 0) {
+        nextTestimonial();
+      } else {
+        prevTestimonial();
+      }
+    }
+    testimonialTouchStartX.current = null;
+  };
+
+  const [showAllEstimatorItems, setShowAllEstimatorItems] = useState(false);
+
+  const selectedEstimatorItems = estimatorItems.filter(
+    (item) => (estimatorCounts[item.id] || 0) > 0
+  );
+  const mobileEstimatorItems = showAllEstimatorItems
+    ? estimatorItems
+    : selectedEstimatorItems.length > 0
+    ? selectedEstimatorItems
+    : estimatorItems.slice(0, 2);
+
+  const getCategoryStartingPrice = (categoryId: string, fallback: number) => {
+    const activeInCat = services.filter((s) => s.active && s.categoryId === categoryId);
+    if (activeInCat.length === 0) return fallback;
+    return Math.min(...activeInCat.map((s) => s.minPrice ?? s.price));
+  };
+
+  const dryCleanStartPrice = getCategoryStartingPrice('cat-dry-clean', 50);
+  const washStartPrice = getCategoryStartingPrice('cat-wash-iron', 35);
+  const ironStartPrice = getCategoryStartingPrice('cat-ironing', 15);
+  const premiumStartPrice =
+    services.find((s) => s.id === 'dc-blazer')?.minPrice ??
+    services.find((s) => s.id === 'dc-blazer')?.price ??
+    150;
 
   // -------------------------------------------------------------
   // 5. FAQ Accordion State
@@ -260,42 +338,42 @@ export const HomePage: React.FC = () => {
   return (
     <div className="bg-[#FAF8F4] text-[#101B2E] min-h-screen">
       {/* ========================================================= */}
-      {/* SECTION 3: PREMIUM HERO SECTION (Dark Navy Split Layout) */}
+      {/* SECTION 3: PREMIUM HERO SECTION (Compact Mobile + Desktop) */}
       {/* ========================================================= */}
       <section
         id="hero"
-        className="relative bg-gradient-to-br from-[#071B35] via-[#092140] to-[#0A264A] text-white pt-10 sm:pt-14 pb-16 sm:pb-20 overflow-hidden"
+        className="relative bg-gradient-to-br from-[#071B35] via-[#092140] to-[#0A264A] text-white pt-5 sm:pt-14 pb-10 sm:pb-20 overflow-hidden"
       >
         {/* Subtle Background Glow Effect */}
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#EBCB91]/10 rounded-full blur-3xl pointer-events-none"></div>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-10 items-center">
             {/* Left Content Column */}
-            <div className="lg:col-span-6 space-y-6">
-              {/* Small Label with Horizontal Line */}
-              <div className="flex items-center space-x-3 text-xs tracking-wider uppercase font-semibold text-slate-300">
-                <span>LAUNDRY &amp; DRY CLEANING IN REWA</span>
-                <span className="w-12 h-[1px] bg-white/40"></span>
+            <div className="lg:col-span-6 space-y-3 sm:space-y-6">
+              {/* Small Location Label */}
+              <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] sm:text-xs font-semibold text-slate-200">
+                <MapPin className="w-3 h-3 text-[#EBCB91]" />
+                <span>Laundry &amp; Dry Cleaning in Rewa</span>
               </div>
 
               {/* Main Headline */}
-              <h1 className="text-4xl sm:text-5xl lg:text-[3.6rem] font-extrabold text-white tracking-tight leading-[1.12]">
-                Professional <br />
-                Fabric Care for <br />
+              <h1 className="text-[1.7rem] leading-[1.15] sm:text-5xl lg:text-[3.6rem] font-extrabold text-white tracking-tight sm:leading-[1.12]">
+                Professional Fabric Care for{' '}
                 <span className="text-[#EBCB91] drop-shadow-sm">Every Garment</span>
               </h1>
 
               {/* Description Subtitle */}
-              <p className="text-slate-300 text-sm sm:text-base max-w-lg leading-relaxed">
-                Premium laundry, dry cleaning, steam ironing and special fabric care with advanced machines, expert handling and hassle-free pickup &amp; delivery.
+              <p className="text-slate-300 text-xs sm:text-base max-w-lg leading-relaxed">
+                Premium laundry, dry cleaning, steam ironing &amp; special fabric care with expert handling and hassle-free pickup &amp; delivery.
               </p>
 
-              {/* Dual CTA Buttons */}
-              <div className="flex flex-wrap items-center gap-3.5 pt-2">
+              {/* Dual CTA Buttons (44px+ Touch Targets) */}
+              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3.5 pt-1">
                 <button
+                  type="button"
                   onClick={() => setCurrentView('booking')}
-                  className="px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-[#EBCB91] hover:bg-[#dfbd7f] text-[#071B35] text-xs sm:text-sm font-bold transition-all shadow-md flex items-center space-x-2 group"
+                  className="min-h-[44px] px-4 sm:px-7 py-2.5 sm:py-3.5 rounded-full bg-[#EBCB91] hover:bg-[#dfbd7f] text-[#071B35] text-xs sm:text-sm font-bold transition-all shadow-md flex items-center space-x-2 group"
                 >
                   <Shirt className="w-4 h-4 text-[#071B35] group-hover:rotate-12 transition-transform" />
                   <span>Book a Pickup</span>
@@ -303,70 +381,70 @@ export const HomePage: React.FC = () => {
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => {
                     const el = document.getElementById('service-cards');
                     if (el) el.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="px-6 sm:px-7 py-3 sm:py-3.5 rounded-full border border-white/30 hover:bg-white/10 text-white text-xs sm:text-sm font-semibold transition-all flex items-center space-x-2"
+                  className="min-h-[44px] px-4 sm:px-7 py-2.5 sm:py-3.5 rounded-full border border-white/30 hover:bg-white/10 text-white text-xs sm:text-sm font-semibold transition-all flex items-center space-x-2"
                 >
                   <span>Explore Services</span>
-                  <ArrowRight className="w-4 h-4 text-slate-300" />
                 </button>
               </div>
             </div>
 
             {/* Right Side: Luxury Folded Towels & Trust Indicator Cards */}
-            <div className="lg:col-span-6 relative flex flex-col sm:flex-row items-center gap-4">
+            <div className="lg:col-span-6 relative flex flex-col sm:flex-row items-center gap-3 sm:gap-4">
               {/* Photo Card with Hanging Tag */}
-              <div className="relative flex-1 rounded-3xl overflow-hidden shadow-2xl border border-white/10 aspect-[4/3] sm:aspect-[4/3] bg-slate-900 group">
+              <div className="relative w-full flex-1 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl border border-white/10 aspect-[16/9] sm:aspect-[4/3] bg-slate-900 group">
                 <img
                   src="/images/hero-luxury-towels.jpg"
                   alt="Neatly folded clean towels and garments at The Laundry Lounge"
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  className="w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = '/images/hero-towels.jpg';
                   }}
                 />
 
                 {/* Hanging Boutique Tag with Logo */}
-                <div className="absolute top-1/2 right-6 -translate-y-1/2 bg-[#101B2E] text-white px-3.5 py-3 rounded-xl border border-white/20 shadow-xl text-center pointer-events-none transform rotate-[-3deg] animate-in fade-in">
-                  <div className="w-2 h-2 rounded-full bg-slate-400 mx-auto mb-1 border border-white"></div>
-                  <div className="w-5 h-5 mx-auto mb-1 rounded bg-white p-0.5">
+                <div className="absolute top-1/2 right-4 sm:right-6 -translate-y-1/2 bg-[#101B2E]/95 text-white px-2.5 sm:px-3.5 py-2 sm:py-3 rounded-xl border border-white/20 shadow-xl text-center pointer-events-none transform rotate-[-3deg]">
+                  <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-slate-400 mx-auto mb-1 border border-white"></div>
+                  <div className="w-4 h-4 sm:w-5 sm:h-5 mx-auto mb-1 rounded bg-white p-0.5">
                     <img src="/logo-icon.png" alt="Lounge" className="w-full h-full object-contain" />
                   </div>
-                  <p className="text-[9px] font-bold tracking-tight text-white leading-tight">
+                  <p className="text-[8px] sm:text-[9px] font-bold tracking-tight text-white leading-tight">
                     The Laundry
                   </p>
-                  <p className="text-[9px] font-bold tracking-tight text-[#EBCB91] leading-tight">
+                  <p className="text-[8px] sm:text-[9px] font-bold tracking-tight text-[#EBCB91] leading-tight">
                     Lounge®
                   </p>
                 </div>
               </div>
 
-              {/* 4 Compact Trust Indicators Stacked on Right */}
-              <div className="flex flex-row sm:flex-col gap-2.5 w-full sm:w-48 shrink-0">
-                <div className="flex-1 bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 sm:p-3 flex items-center space-x-2.5 text-white shadow-xs">
+              {/* Desktop Only: 4 Compact Trust Indicators Stacked on Right */}
+              <div className="hidden lg:flex flex-col gap-2.5 w-48 shrink-0">
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 flex items-center space-x-2.5 text-white shadow-xs">
                   <div className="w-7 h-7 rounded-full bg-[#EBCB91]/20 flex items-center justify-center shrink-0 text-[#EBCB91]">
                     <Leaf className="w-3.5 h-3.5" />
                   </div>
                   <span className="text-[11px] font-bold leading-tight">Hygienic Cleaning</span>
                 </div>
 
-                <div className="flex-1 bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 sm:p-3 flex items-center space-x-2.5 text-white shadow-xs">
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 flex items-center space-x-2.5 text-white shadow-xs">
                   <div className="w-7 h-7 rounded-full bg-[#EBCB91]/20 flex items-center justify-center shrink-0 text-[#EBCB91]">
                     <Gem className="w-3.5 h-3.5" />
                   </div>
                   <span className="text-[11px] font-bold leading-tight">Fabric-Safe Process</span>
                 </div>
 
-                <div className="flex-1 bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 sm:p-3 flex items-center space-x-2.5 text-white shadow-xs">
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 flex items-center space-x-2.5 text-white shadow-xs">
                   <div className="w-7 h-7 rounded-full bg-[#EBCB91]/20 flex items-center justify-center shrink-0 text-[#EBCB91]">
                     <Clock className="w-3.5 h-3.5" />
                   </div>
                   <span className="text-[11px] font-bold leading-tight">On-Time Delivery</span>
                 </div>
 
-                <div className="flex-1 bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-2.5 sm:p-3 flex items-center space-x-2.5 text-white shadow-xs">
+                <div className="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-3 flex items-center space-x-2.5 text-white shadow-xs">
                   <div className="w-7 h-7 rounded-full bg-[#EBCB91]/20 flex items-center justify-center shrink-0 text-[#EBCB91]">
                     <ShieldCheck className="w-3.5 h-3.5" />
                   </div>
@@ -378,41 +456,91 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {/* Mobile & Tablet Compact 4-Column Trust Strip Overlapping Hero */}
+      <div className="lg:hidden max-w-7xl mx-auto px-3.5 sm:px-6 -mt-5 relative z-20">
+        <div className="bg-white rounded-2xl border border-[#E7E1D8] shadow-soft-sm grid grid-cols-4 divide-x divide-[#EDE7DD] py-2.5 px-1">
+          <div className="flex flex-col items-center text-center px-1">
+            <Leaf className="w-4 h-4 text-[#071B35] mb-1" />
+            <span className="text-[10px] font-bold text-[#071B35] leading-tight">Hygienic Cleaning</span>
+          </div>
+          <div className="flex flex-col items-center text-center px-1">
+            <Gem className="w-4 h-4 text-[#071B35] mb-1" />
+            <span className="text-[10px] font-bold text-[#071B35] leading-tight">Fabric-Safe Process</span>
+          </div>
+          <div className="flex flex-col items-center text-center px-1">
+            <Clock className="w-4 h-4 text-[#071B35] mb-1" />
+            <span className="text-[10px] font-bold text-[#071B35] leading-tight">On-Time Delivery</span>
+          </div>
+          <div className="flex flex-col items-center text-center px-1">
+            <ShieldCheck className="w-4 h-4 text-[#071B35] mb-1" />
+            <span className="text-[10px] font-bold text-[#071B35] leading-tight">Trusted Care</span>
+          </div>
+        </div>
+      </div>
+
       {/* ========================================================= */}
-      {/* SECTION 4: 4 SERVICE CARDS (Directly Below Hero)         */}
+      {/* SECTION 4: 4 SERVICE CARDS (2-Column Compact Mobile Grid)  */}
       {/* ========================================================= */}
-      <section id="service-cards" className="py-8 sm:py-12 -mt-4 relative z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <section id="service-cards" className="pt-5 pb-4 sm:py-10 relative z-20">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          {/* Section Header */}
+          <div className="flex items-center justify-between gap-3 mb-4 sm:mb-6">
+            <div>
+              <div className="flex items-center gap-3">
+                <h2 className="text-lg sm:text-2xl font-extrabold text-[#071B35] tracking-tight">
+                  Our Services
+                </h2>
+                <span className="hidden sm:inline-block w-10 h-[2px] bg-[#EBCB91] rounded-full" />
+              </div>
+              <p className="text-[11px] sm:text-sm text-slate-500 mt-0.5">
+                Complete care for your everyday and premium garments.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCurrentView('services')}
+              className="min-h-[44px] sm:min-h-0 px-4 py-2 rounded-full border border-[#E7E1D8] bg-white hover:bg-[#FAF8F4] text-[11px] sm:text-xs font-bold text-[#071B35] flex items-center gap-1.5 shrink-0 shadow-2xs transition-colors"
+            >
+              <span>View All</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {/* Card 1: Dry Cleaning */}
             <div
               onClick={() => setCurrentView('services')}
-              className="bg-white rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
+              className="bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
             >
               <div>
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                  <img
-                    src="/images/service-dryclean-shirt.jpg"
-                    alt="Dry Cleaning pressed shirt"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/catalog/shirt.jpg';
-                    }}
-                  />
-                  <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
-                    <Shirt className="w-4 h-4" />
+                <div className="relative aspect-[16/10] bg-slate-100">
+                  <div className="w-full h-full overflow-hidden">
+                    <img
+                      src="/images/services/dry-cleaning.jpg"
+                      alt="Tailored navy suit and pressed shirts for dry cleaning"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/service-dryclean-shirt.jpg';
+                      }}
+                    />
+                  </div>
+                  <div className="absolute -bottom-4 left-3 sm:left-4 w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-[#EDE7DD] shadow-md flex items-center justify-center text-[#071B35] z-10">
+                    <Shirt className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                 </div>
-                <div className="p-4 sm:p-5">
-                  <h3 className="text-base font-extrabold text-[#071B35]">Dry Cleaning</h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                <div className="px-3 sm:px-5 pt-6 sm:pt-7 pb-2 sm:pb-3">
+                  <h3 className="text-xs sm:text-base font-extrabold text-[#071B35]">Dry Cleaning</h3>
+                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 sm:mt-1 leading-snug line-clamp-2">
                     Gentle care for delicate and premium fabrics.
                   </p>
                 </div>
               </div>
-              <div className="px-5 pb-4 flex justify-end">
-                <div className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#071B35] group-hover:text-white transition-colors flex items-center justify-center text-xs">
-                  ➔
+              <div className="px-3 sm:px-5 pb-3.5 sm:pb-4 pt-1 flex items-center justify-between gap-2">
+                <span className="px-3 py-1 rounded-full bg-[#FAF0DB] text-[10px] sm:text-xs font-extrabold text-[#071B35]">
+                  From ₹{dryCleanStartPrice}
+                </span>
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#FAF8F4] border border-[#E7E1D8] group-hover:bg-[#071B35] group-hover:text-white group-hover:border-[#071B35] transition-colors flex items-center justify-center text-xs shrink-0">
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               </div>
             </div>
@@ -420,32 +548,37 @@ export const HomePage: React.FC = () => {
             {/* Card 2: Normal Wash */}
             <div
               onClick={() => setCurrentView('services')}
-              className="bg-white rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
+              className="bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
             >
               <div>
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                  <img
-                    src="/images/service-washer-drum.jpg"
-                    alt="Normal Wash in industrial machine drum"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/industrial-washer.jpg';
-                    }}
-                  />
-                  <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
-                    <Droplets className="w-4 h-4" />
+                <div className="relative aspect-[16/10] bg-slate-100">
+                  <div className="w-full h-full overflow-hidden">
+                    <img
+                      src="/images/services/normal-wash.jpg"
+                      alt="Commercial stainless-steel washing machine drum"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/service-washer-drum.jpg';
+                      }}
+                    />
+                  </div>
+                  <div className="absolute -bottom-4 left-3 sm:left-4 w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-[#EDE7DD] shadow-md flex items-center justify-center text-[#071B35] z-10">
+                    <Droplets className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                 </div>
-                <div className="p-4 sm:p-5">
-                  <h3 className="text-base font-extrabold text-[#071B35]">Normal Wash</h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                <div className="px-3 sm:px-5 pt-6 sm:pt-7 pb-2 sm:pb-3">
+                  <h3 className="text-xs sm:text-base font-extrabold text-[#071B35]">Normal Wash</h3>
+                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 sm:mt-1 leading-snug line-clamp-2">
                     Everyday washing for daily wear clothes.
                   </p>
                 </div>
               </div>
-              <div className="px-5 pb-4 flex justify-end">
-                <div className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#071B35] group-hover:text-white transition-colors flex items-center justify-center text-xs">
-                  ➔
+              <div className="px-3 sm:px-5 pb-3.5 sm:pb-4 pt-1 flex items-center justify-between gap-2">
+                <span className="px-3 py-1 rounded-full bg-[#FAF0DB] text-[10px] sm:text-xs font-extrabold text-[#071B35]">
+                  From ₹{washStartPrice}
+                </span>
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#FAF8F4] border border-[#E7E1D8] group-hover:bg-[#071B35] group-hover:text-white group-hover:border-[#071B35] transition-colors flex items-center justify-center text-xs shrink-0">
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               </div>
             </div>
@@ -453,32 +586,37 @@ export const HomePage: React.FC = () => {
             {/* Card 3: Steam Ironing */}
             <div
               onClick={() => setCurrentView('services')}
-              className="bg-white rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
+              className="bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
             >
               <div>
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                  <img
-                    src="/images/service-steam-iron.jpg"
-                    alt="Steam Ironing with precision pressure"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/steam-press.jpg';
-                    }}
-                  />
-                  <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
-                    <Clock className="w-4 h-4" />
+                <div className="relative aspect-[16/10] bg-slate-100">
+                  <div className="w-full h-full overflow-hidden">
+                    <img
+                      src="/images/services/steam-ironing.jpg"
+                      alt="Steam ironing crisp dress shirt"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/service-steam-iron.jpg';
+                      }}
+                    />
+                  </div>
+                  <div className="absolute -bottom-4 left-3 sm:left-4 w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-[#EDE7DD] shadow-md flex items-center justify-center text-[#071B35] z-10">
+                    <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                 </div>
-                <div className="p-4 sm:p-5">
-                  <h3 className="text-base font-extrabold text-[#071B35]">Steam Ironing</h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    Crisp, wrinkle-free clothes with professional steam care.
+                <div className="px-3 sm:px-5 pt-6 sm:pt-7 pb-2 sm:pb-3">
+                  <h3 className="text-xs sm:text-base font-extrabold text-[#071B35]">Steam Ironing</h3>
+                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 sm:mt-1 leading-snug line-clamp-2">
+                    Crisp, wrinkle-free clothes with steam care.
                   </p>
                 </div>
               </div>
-              <div className="px-5 pb-4 flex justify-end">
-                <div className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#071B35] group-hover:text-white transition-colors flex items-center justify-center text-xs">
-                  ➔
+              <div className="px-3 sm:px-5 pb-3.5 sm:pb-4 pt-1 flex items-center justify-between gap-2">
+                <span className="px-3 py-1 rounded-full bg-[#FAF0DB] text-[10px] sm:text-xs font-extrabold text-[#071B35]">
+                  From ₹{ironStartPrice}
+                </span>
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#FAF8F4] border border-[#E7E1D8] group-hover:bg-[#071B35] group-hover:text-white group-hover:border-[#071B35] transition-colors flex items-center justify-center text-xs shrink-0">
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               </div>
             </div>
@@ -486,32 +624,37 @@ export const HomePage: React.FC = () => {
             {/* Card 4: Premium Fabric Care */}
             <div
               onClick={() => setCurrentView('services')}
-              className="bg-white rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
+              className="bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] overflow-hidden shadow-soft-sm hover:shadow-soft-md transition-all cursor-pointer group flex flex-col justify-between"
             >
               <div>
-                <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
-                  <img
-                    src="/images/service-premium-towels.jpg"
-                    alt="Premium Fabric Care delicate towels and silks"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/hero-studio.jpg';
-                    }}
-                  />
-                  <div className="absolute bottom-3 left-3 w-8 h-8 rounded-full bg-white shadow-md flex items-center justify-center text-[#071B35]">
-                    <Crown className="w-4 h-4" />
+                <div className="relative aspect-[16/10] bg-slate-100">
+                  <div className="w-full h-full overflow-hidden">
+                    <img
+                      src="/images/services/premium-fabric-care.jpg"
+                      alt="Folded luxury Banarasi silk and zari garments"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/service-premium-towels.jpg';
+                      }}
+                    />
+                  </div>
+                  <div className="absolute -bottom-4 left-3 sm:left-4 w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-[#EDE7DD] shadow-md flex items-center justify-center text-[#071B35] z-10">
+                    <Crown className="w-4 h-4 sm:w-5 sm:h-5" />
                   </div>
                 </div>
-                <div className="p-4 sm:p-5">
-                  <h3 className="text-base font-extrabold text-[#071B35]">Premium Fabric Care</h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                    Special care for silk, wool, linen and designer wear.
+                <div className="px-3 sm:px-5 pt-6 sm:pt-7 pb-2 sm:pb-3">
+                  <h3 className="text-xs sm:text-base font-extrabold text-[#071B35]">Premium Fabric Care</h3>
+                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 sm:mt-1 leading-snug line-clamp-2">
+                    Special care for silk, wool, linen &amp; designer wear.
                   </p>
                 </div>
               </div>
-              <div className="px-5 pb-4 flex justify-end">
-                <div className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-[#071B35] group-hover:text-white transition-colors flex items-center justify-center text-xs">
-                  ➔
+              <div className="px-3 sm:px-5 pb-3.5 sm:pb-4 pt-1 flex items-center justify-between gap-2">
+                <span className="px-3 py-1 rounded-full bg-[#FAF0DB] text-[10px] sm:text-xs font-extrabold text-[#071B35]">
+                  From ₹{premiumStartPrice}
+                </span>
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#FAF8F4] border border-[#E7E1D8] group-hover:bg-[#071B35] group-hover:text-white group-hover:border-[#071B35] transition-colors flex items-center justify-center text-xs shrink-0">
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </div>
               </div>
             </div>
@@ -520,83 +663,85 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ========================================================= */}
-      {/* SECTION 5: HOW IT WORKS (Our Process)                     */}
+      {/* SECTION 5: HOW IT WORKS (Compact Horizontal Stepper)      */}
       {/* ========================================================= */}
-      <section id="how-it-works" className="py-12 sm:py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left Header & Learn More Button */}
-            <div className="lg:col-span-4 space-y-3">
-              <div className="flex items-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
-                <span>OUR PROCESS</span>
-                <span className="w-8 h-[1px] bg-[#C59B48]"></span>
+      <section id="how-it-works" className="py-3 sm:py-10">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div className="bg-[#FAF3E4]/75 rounded-2xl sm:rounded-3xl border border-[#E7E1D8] p-4 sm:p-8">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 sm:mb-6">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                <h2 className="text-lg sm:text-2xl font-extrabold text-[#071B35] tracking-tight">
+                  How It Works?
+                </h2>
+                <p className="text-[11px] sm:text-sm text-slate-500">
+                  Fresh clothes delivered in 4 simple steps.
+                </p>
               </div>
-              <h2 className="text-3xl font-extrabold text-[#071B35] tracking-tight">
-                How It Works?
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-xs">
-                Get your clothes cleaned in 4 simple steps.
-              </p>
-              <div className="pt-2">
-                <button
-                  onClick={() => setCurrentView('booking')}
-                  className="px-6 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-2"
-                >
-                  <span>Learn More</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setCurrentView('booking')}
+                className="hidden sm:inline-flex px-5 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs items-center space-x-2 shrink-0"
+              >
+                <span>Schedule Pickup</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
 
-            {/* Right 4 Horizontal Connected Process Steps */}
-            <div className="lg:col-span-8">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 relative">
-                {/* Step 1 */}
-                <div className="relative text-center flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E7E1D8] shadow-xs flex items-center justify-center text-[#071B35] mb-3">
-                    <Calendar className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-xs sm:text-sm font-extrabold text-[#071B35]">Book a Pickup</h4>
-                  <p className="text-[11px] text-slate-500 mt-1 max-w-[140px]">
-                    Choose items &amp; schedule a pickup.
-                  </p>
-                  <span className="hidden lg:block absolute -right-3 top-4 text-slate-300 font-bold">➔</span>
+            {/* Single Compact Horizontal Stepper */}
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-6">
+              {/* Step 1 */}
+              <div className="relative text-center flex flex-col items-center">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full sm:rounded-2xl bg-white border border-[#E7E1D8] shadow-2xs flex items-center justify-center text-[#071B35] mb-1.5 sm:mb-2.5">
+                  <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
+                <h4 className="text-[10px] sm:text-sm font-extrabold text-[#071B35] leading-tight">
+                  Book a Pickup
+                </h4>
+                <p className="hidden sm:block text-[11px] text-slate-500 mt-1 max-w-[140px]">
+                  Choose items &amp; schedule a pickup.
+                </p>
+                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 text-slate-400 absolute -right-1.5 sm:-right-3 top-3.5 sm:top-4 pointer-events-none" />
+              </div>
 
-                {/* Step 2 */}
-                <div className="relative text-center flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E7E1D8] shadow-xs flex items-center justify-center text-[#071B35] mb-3">
-                    <Truck className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-xs sm:text-sm font-extrabold text-[#071B35]">We Pick Up</h4>
-                  <p className="text-[11px] text-slate-500 mt-1 max-w-[140px]">
-                    From your home or office.
-                  </p>
-                  <span className="hidden lg:block absolute -right-3 top-4 text-slate-300 font-bold">➔</span>
+              {/* Step 2 */}
+              <div className="relative text-center flex flex-col items-center">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full sm:rounded-2xl bg-white border border-[#E7E1D8] shadow-2xs flex items-center justify-center text-[#071B35] mb-1.5 sm:mb-2.5">
+                  <Truck className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
+                <h4 className="text-[10px] sm:text-sm font-extrabold text-[#071B35] leading-tight">
+                  We Pick Up
+                </h4>
+                <p className="hidden sm:block text-[11px] text-slate-500 mt-1 max-w-[140px]">
+                  From your home or office.
+                </p>
+                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 text-slate-400 absolute -right-1.5 sm:-right-3 top-3.5 sm:top-4 pointer-events-none" />
+              </div>
 
-                {/* Step 3 */}
-                <div className="relative text-center flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E7E1D8] shadow-xs flex items-center justify-center text-[#071B35] mb-3">
-                    <Droplets className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-xs sm:text-sm font-extrabold text-[#071B35]">We Clean &amp; Care</h4>
-                  <p className="text-[11px] text-slate-500 mt-1 max-w-[140px]">
-                    Professional washing, dry cleaning &amp; finishing.
-                  </p>
-                  <span className="hidden lg:block absolute -right-3 top-4 text-slate-300 font-bold">➔</span>
+              {/* Step 3 */}
+              <div className="relative text-center flex flex-col items-center">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full sm:rounded-2xl bg-white border border-[#E7E1D8] shadow-2xs flex items-center justify-center text-[#071B35] mb-1.5 sm:mb-2.5">
+                  <Droplets className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
+                <h4 className="text-[10px] sm:text-sm font-extrabold text-[#071B35] leading-tight">
+                  We Clean &amp; Care
+                </h4>
+                <p className="hidden sm:block text-[11px] text-slate-500 mt-1 max-w-[140px]">
+                  Professional washing &amp; finishing.
+                </p>
+                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 text-slate-400 absolute -right-1.5 sm:-right-3 top-3.5 sm:top-4 pointer-events-none" />
+              </div>
 
-                {/* Step 4 */}
-                <div className="text-center flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-2xl bg-white border border-[#E7E1D8] shadow-xs flex items-center justify-center text-[#071B35] mb-3">
-                    <Package className="w-5 h-5" />
-                  </div>
-                  <h4 className="text-xs sm:text-sm font-extrabold text-[#071B35]">We Deliver</h4>
-                  <p className="text-[11px] text-slate-500 mt-1 max-w-[140px]">
-                    Fresh, clean clothes on time.
-                  </p>
+              {/* Step 4 */}
+              <div className="text-center flex flex-col items-center">
+                <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full sm:rounded-2xl bg-white border border-[#E7E1D8] shadow-2xs flex items-center justify-center text-[#071B35] mb-1.5 sm:mb-2.5">
+                  <Package className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
+                <h4 className="text-[10px] sm:text-sm font-extrabold text-[#071B35] leading-tight">
+                  We Deliver
+                </h4>
+                <p className="hidden sm:block text-[11px] text-slate-500 mt-1 max-w-[140px]">
+                  Fresh, clean clothes on time.
+                </p>
               </div>
             </div>
           </div>
@@ -605,152 +750,387 @@ export const HomePage: React.FC = () => {
 
       {/* ========================================================= */}
       {/* SECTION 6: LAUNDRY COST ESTIMATOR (Two-Column Section)    */}
-      {/* Left: Estimator Card | Right: Popular Services & Pricing  */}
+      {/* Mobile: Collapsible Selected Items + Compact Popular Prices */}
+      {/* Desktop: 2-Column Estimator + Popular Services Panel      */}
       {/* ========================================================= */}
-      <section id="estimator-section" className="py-6 sm:py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            {/* Left Card: Clean White Estimator Card with 6 Selectable Items */}
-            <div className="lg:col-span-7 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-8 flex flex-col justify-between">
+      <section id="estimator-section" className="py-3 sm:py-8">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-stretch">
+            {/* Left Card: Navy & Champagne-Gold Estimator Card */}
+            <div className="lg:col-span-7 bg-[#FAF7F2] rounded-[24px] sm:rounded-[28px] border border-[#E7E1D8] shadow-soft-md overflow-hidden flex flex-col justify-between">
               <div>
-                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-xl sm:text-2xl mb-1">
-                  <Calculator className="w-6 h-6 text-[#C59B48]" />
-                  <span>Laundry Cost Estimator</span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-500 mb-6">
-                  Select items, add quantity and get an instant price.
-                </p>
+                {/* Rich Navy & Champagne-Gold Header */}
+                <div className="relative bg-gradient-to-br from-[#071B35] via-[#0B2344] to-[#0E2B52] px-4 sm:px-7 pt-4 sm:pt-6 pb-7 sm:pb-10 text-white overflow-hidden">
+                  <div className="absolute -top-12 -left-12 w-48 h-48 rounded-full bg-[#EBCB91]/10 blur-2xl pointer-events-none" />
+                  <div className="hidden sm:block absolute right-0 top-0 bottom-0 w-44 md:w-56 pointer-events-none">
+                    <img
+                      src="/images/hero-towels.jpg"
+                      alt=""
+                      aria-hidden="true"
+                      className="w-full h-full object-cover opacity-55"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#0B2344] via-[#0B2344]/75 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#071B35]/70 via-transparent to-[#071B35]/30" />
+                  </div>
 
-                {/* Grid of 6 Selectable Laundry Items */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {estimatorItems.map((item) => {
+                  <div className="relative z-10 max-w-xl">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#F3D999] to-[#D4A853] shadow-md ring-2 sm:ring-4 ring-white/10 flex items-center justify-center shrink-0">
+                        <Calculator className="w-5 h-5 sm:w-6 sm:h-6 text-[#071B35]" />
+                      </div>
+                      <div>
+                        <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight leading-tight">
+                          Laundry <span className="text-[#EBCB91]">Cost Estimator</span>
+                        </h2>
+                        <p className="text-[11px] sm:text-sm text-slate-300 mt-0.5">
+                          Select items, add quantity and get an instant price.
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Feature Pills (Desktop / Tablet) */}
+                    <div className="hidden sm:flex flex-wrap items-center gap-2 mt-4">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm text-[11px] font-medium text-slate-100">
+                        <Zap className="w-3.5 h-3.5 text-[#EBCB91]" />
+                        <span>Quick Estimate</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm text-[11px] font-medium text-slate-100">
+                        <Gem className="w-3.5 h-3.5 text-[#EBCB91]" />
+                        <span>Transparent Pricing</span>
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm text-[11px] font-medium text-slate-100">
+                        <Truck className="w-3.5 h-3.5 text-[#EBCB91]" />
+                        <span>Pickup &amp; Delivery</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Smooth curved arch transition into warm-white body */}
+                  <div className="absolute bottom-0 inset-x-0 h-4 sm:h-5 bg-[#FAF7F2] rounded-t-[20px] sm:rounded-t-[24px]" />
+                </div>
+
+                {/* Mobile Collapsible Estimator List (< lg) */}
+                <div className="lg:hidden px-3.5 sm:px-6 pt-1 pb-3 space-y-2.5">
+                  {mobileEstimatorItems.map((item) => {
                     const count = estimatorCounts[item.id] || 0;
                     return (
                       <div
                         key={item.id}
-                        className={`p-3 rounded-2xl border transition-all flex items-center justify-between ${
+                        className={`p-2.5 rounded-2xl border bg-white transition-all flex items-center justify-between gap-2.5 ${
                           count > 0
-                            ? 'border-[#071B35] bg-[#FAF8F4] shadow-2xs'
-                            : 'border-slate-200/80 bg-white hover:border-slate-300'
+                            ? 'border-[#071B35]/30 ring-1 ring-[#EBCB91]/70 shadow-2xs'
+                            : 'border-[#EAE3D7]'
                         }`}
                       >
-                        <div className="flex items-center space-x-2.5">
-                          <span className="text-xl">{item.icon}</span>
-                          <div>
-                            <h4 className="text-xs font-bold text-[#071B35]">{item.name}</h4>
-                            <p className="text-xs font-extrabold text-slate-800">₹{item.price}</p>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-[#F8F6F2] border border-[#F0EAE0] overflow-hidden shrink-0">
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className="w-full h-full object-cover object-center"
+                              loading="lazy"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="text-xs font-bold text-[#071B35] truncate">{item.name}</h4>
+                            <p className="text-sm font-extrabold text-[#071B35] leading-tight">
+                              ₹{item.price}
+                            </p>
                           </div>
                         </div>
 
-                        {/* Stepper Buttons */}
-                        <div className="flex items-center space-x-2 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold">
+                        {/* Touch-friendly 44px Stepper Controls */}
+                        <div className="inline-flex items-center bg-[#FAF8F4] border border-[#E2DDD5] rounded-full p-0.5 shrink-0">
                           <button
+                            type="button"
                             onClick={() => updateEstimatorCount(item.id, -1)}
-                            className="text-slate-500 hover:text-rose-600 transition-colors p-0.5"
+                            className="w-11 h-11 rounded-full flex items-center justify-center text-[#071B35] hover:bg-white active:scale-95 transition-all"
                             aria-label={`Decrease ${item.name}`}
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="w-4 h-4" />
                           </button>
-                          <span className="w-4 text-center font-extrabold text-[#071B35]">
+                          <span className="min-w-[24px] text-center text-sm font-extrabold text-[#071B35]">
                             {count}
                           </span>
                           <button
+                            type="button"
                             onClick={() => updateEstimatorCount(item.id, 1)}
-                            className="text-slate-500 hover:text-[#071B35] transition-colors p-0.5"
+                            className="w-11 h-11 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white active:scale-95 flex items-center justify-center transition-all shadow-2xs"
                             aria-label={`Increase ${item.name}`}
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    onClick={() => setShowAllEstimatorItems((prev) => !prev)}
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-dashed border-[#D5CCB9] bg-white/70 hover:bg-white text-xs font-bold text-[#071B35] flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    {showAllEstimatorItems ? (
+                      <>
+                        <ChevronUp className="w-4 h-4 text-[#9E7932]" />
+                        <span>Show Selected Items Only</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-4 h-4 text-[#9E7932]" />
+                        <span>
+                          Add More Items ({estimatorItems.length - mobileEstimatorItems.length} more)
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {/* Desktop Grid of 6 Visual Garment Cards (lg+) */}
+                <div className="hidden lg:block px-7 pt-1 pb-6">
+                  <div className="grid grid-cols-3 gap-3.5">
+                    {estimatorItems.map((item) => {
+                      const count = estimatorCounts[item.id] || 0;
+                      return (
+                        <div
+                          key={item.id}
+                          className={`p-3 rounded-2xl border bg-white transition-all flex items-center gap-3 ${
+                            count > 0
+                              ? 'border-[#071B35]/35 ring-1 ring-[#EBCB91]/80 shadow-soft-sm'
+                              : 'border-[#EAE3D7] hover:border-[#D7CDBE] shadow-2xs'
+                          }`}
+                        >
+                          <div className="w-16 h-16 rounded-xl bg-[#F8F6F2] border border-[#F0EAE0] overflow-hidden shrink-0 flex items-center justify-center">
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className="w-full h-full object-cover object-center"
+                              loading="lazy"
+                            />
+                          </div>
+
+                          <div className="flex-1 min-w-0 flex flex-col justify-between">
+                            <div>
+                              <h4 className="text-sm font-bold text-[#071B35] truncate">
+                                {item.name}
+                              </h4>
+                              <p className="text-base font-extrabold text-[#071B35] leading-tight mt-0.5">
+                                ₹{item.price}
+                              </p>
+                            </div>
+
+                            <div className="mt-2 inline-flex items-center justify-between self-start bg-[#FAF8F4] border border-[#E2DDD5] rounded-full p-0.5 gap-1">
+                              <button
+                                type="button"
+                                onClick={() => updateEstimatorCount(item.id, -1)}
+                                className="w-7 h-7 rounded-full flex items-center justify-center text-[#071B35] hover:bg-white hover:text-rose-600 active:scale-95 transition-all"
+                                aria-label={`Decrease ${item.name}`}
+                              >
+                                <Minus className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="min-w-[20px] text-center text-sm font-extrabold text-[#071B35]">
+                                {count}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateEstimatorCount(item.id, 1)}
+                                className="w-7 h-7 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white active:scale-95 flex items-center justify-center transition-all shadow-2xs"
+                                aria-label={`Increase ${item.name}`}
+                              >
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
               {/* Bottom Summary Bar */}
-              <div className="pt-6 mt-6 border-t border-slate-100 flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] uppercase font-bold text-slate-400">Estimated Total</p>
-                  <p className="text-2xl sm:text-3xl font-black text-[#071B35]">
-                    ₹{totalEstimatedPrice}
-                  </p>
+              <div className="px-4 sm:px-7 py-3.5 sm:py-5 bg-[#F5EFE5]/65 border-t border-[#E7E1D8] flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3.5">
+                  <div className="hidden sm:flex w-12 h-12 rounded-2xl bg-white border border-[#E7E1D8] shadow-2xs items-center justify-center shrink-0">
+                    <ShoppingBasket className="w-6 h-6 text-[#9E7932]" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-[10px] sm:text-[11px] uppercase tracking-wider font-bold text-slate-500">
+                        Estimated Total
+                      </p>
+                      {totalEstimatedItems > 0 && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#071B35]/10 text-[#071B35]">
+                          {totalEstimatedItems}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xl sm:text-3xl font-black text-[#071B35] leading-none mt-0.5 sm:mt-1">
+                      ₹{totalEstimatedPrice}
+                    </p>
+                  </div>
                 </div>
 
+                <div className="hidden sm:block h-10 w-px bg-[#DFD7C8]" />
+
                 <button
+                  type="button"
                   onClick={handleProceedFromEstimator}
-                  className="px-6 py-3 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center space-x-2"
+                  className="min-h-[44px] px-5 sm:px-7 py-2.5 sm:py-3.5 rounded-full bg-gradient-to-r from-[#F3D89B] via-[#EBCB91] to-[#DFB96E] hover:from-[#ECCD88] hover:to-[#D5AC5C] text-[#071B35] text-xs sm:text-sm font-extrabold transition-all shadow-md hover:shadow-lg active:scale-[0.99] flex items-center justify-center gap-2 shrink-0"
                 >
+                  <Calendar className="hidden sm:block w-4 h-4 text-[#071B35]" />
                   <span>Continue to Book</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 text-[#071B35]" />
                 </button>
               </div>
             </div>
 
-            {/* Right Card: Popular Services & Starting Prices Comparison Panel */}
-            <div className="lg:col-span-5 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-8 flex flex-col justify-between">
+            {/* Right Card: Popular Services & Starting Prices Panel */}
+            <div className="lg:col-span-5 bg-[#FCFBF8] rounded-[24px] sm:rounded-[28px] border border-[#E7E1D8] shadow-soft-md overflow-hidden flex flex-col justify-between">
               <div>
-                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-lg sm:text-xl mb-1">
-                  <Tag className="w-5 h-5 text-[#C59B48]" />
-                  <span>Popular Services &amp; Starting Prices</span>
+                {/* Header with Subtle Washer Accent */}
+                <div className="relative px-4 sm:px-7 pt-4 sm:pt-6 pb-3 sm:pb-5 overflow-hidden">
+                  <div className="hidden sm:block absolute right-0 top-0 w-36 h-32 pointer-events-none">
+                    <img
+                      src="/images/service-washer-drum.jpg"
+                      alt=""
+                      aria-hidden="true"
+                      className="w-full h-full object-cover opacity-35"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#FCFBF8] via-[#FCFBF8]/65 to-transparent" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#FCFBF8] via-transparent to-transparent" />
+                  </div>
+
+                  <div className="relative z-10 flex items-center justify-between gap-2 sm:block">
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-gradient-to-r from-[#B89246] to-[#9E7932] text-white text-[10px] sm:text-xs font-bold shadow-2xs">
+                        <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-current" />
+                        <span>Popular Prices</span>
+                      </span>
+                      <h3 className="text-base sm:text-2xl font-extrabold text-[#071B35] tracking-tight mt-2 sm:mt-3">
+                        Services &amp; Starting Prices
+                      </h3>
+                      <p className="hidden sm:block text-sm text-slate-500 mt-1">
+                        Transparent, verified pricing with zero hidden charges.
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <p className="text-xs text-slate-500 mb-5">
-                  Transparent, verified pricing with zero hidden charges.
-                </p>
 
                 {/* Item-Wise Starting Prices */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
-                    <div>
-                      <span className="font-bold text-[#071B35]">Dry Cleaning (Shirt / Pant)</span>
-                      <p className="text-[11px] text-slate-500">Starch finish &amp; hanger pack</p>
+                <div className="px-4 sm:px-7 pb-4 sm:pb-5 space-y-2 sm:space-y-2.5">
+                  <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3.5 rounded-2xl bg-white border border-[#EDE7DD] hover:border-[#D9CEBC] shadow-2xs transition-all">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FAF3E4] border border-[#EFE2C6] flex items-center justify-center shrink-0 text-[#8C6B2D]">
+                        <Shirt className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs sm:text-sm font-bold text-[#071B35] truncate">
+                          Dry Cleaning (Shirt / Pant)
+                        </h4>
+                        <p className="hidden sm:block text-xs text-slate-500 truncate">
+                          Starch finish &amp; hanger pack
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-extrabold text-[#071B35] text-sm">From ₹50</span>
+                    <span className="bg-[#071B35] text-white text-[11px] sm:text-xs font-bold px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full whitespace-nowrap shrink-0 shadow-2xs">
+                      From ₹50
+                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
-                    <div>
-                      <span className="font-bold text-[#071B35]">Executive Suit / Blazer</span>
-                      <p className="text-[11px] text-slate-500">Form-fitted lapel steaming</p>
+                  <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3.5 rounded-2xl bg-white border border-[#EDE7DD] hover:border-[#D9CEBC] shadow-2xs transition-all">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FAF3E4] border border-[#EFE2C6] flex items-center justify-center shrink-0 text-[#8C6B2D]">
+                        <Crown className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs sm:text-sm font-bold text-[#071B35] truncate">
+                          Executive Suit / Blazer
+                        </h4>
+                        <p className="hidden sm:block text-xs text-slate-500 truncate">
+                          Form-fitted lapel steaming
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-extrabold text-[#071B35] text-sm">From ₹150</span>
+                    <span className="bg-[#071B35] text-white text-[11px] sm:text-xs font-bold px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full whitespace-nowrap shrink-0 shadow-2xs">
+                      From ₹150
+                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
-                    <div>
-                      <span className="font-bold text-[#071B35]">Banarasi Saree Roll Press</span>
-                      <p className="text-[11px] text-slate-500">Zero-heat roll polish &amp; zari shine</p>
+                  <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3.5 rounded-2xl bg-white border border-[#EDE7DD] hover:border-[#D9CEBC] shadow-2xs transition-all">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FAF3E4] border border-[#EFE2C6] flex items-center justify-center shrink-0 text-[#8C6B2D]">
+                        <Gem className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs sm:text-sm font-bold text-[#071B35] truncate">
+                          Banarasi Saree Roll Press
+                        </h4>
+                        <p className="hidden sm:block text-xs text-slate-500 truncate">
+                          Zero-heat roll polish &amp; zari shine
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-extrabold text-[#071B35] text-sm">From ₹50</span>
+                    <span className="bg-[#071B35] text-white text-[11px] sm:text-xs font-bold px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full whitespace-nowrap shrink-0 shadow-2xs">
+                      From ₹50
+                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
-                    <div>
-                      <span className="font-bold text-[#071B35]">Heavy Blankets &amp; Quilts</span>
-                      <p className="text-[11px] text-slate-500">Ozone sanitized &amp; vacuum packed</p>
+                  <div className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3.5 rounded-2xl bg-white border border-[#EDE7DD] hover:border-[#D9CEBC] shadow-2xs transition-all">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#FAF3E4] border border-[#EFE2C6] flex items-center justify-center shrink-0 text-[#8C6B2D]">
+                        <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-xs sm:text-sm font-bold text-[#071B35] truncate">
+                          Heavy Blankets &amp; Quilts
+                        </h4>
+                        <p className="hidden sm:block text-xs text-slate-500 truncate">
+                          Ozone sanitized &amp; vacuum packed
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-extrabold text-[#071B35] text-sm">From ₹120</span>
+                    <span className="bg-[#071B35] text-white text-[11px] sm:text-xs font-bold px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full whitespace-nowrap shrink-0 shadow-2xs">
+                      From ₹120
+                    </span>
                   </div>
 
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]/80 text-xs">
-                    <div>
-                      <span className="font-bold text-[#071B35]">Everyday Wash &amp; Fold</span>
-                      <p className="text-[11px] text-slate-500">Hygienic enzyme wash by weight</p>
+                  <div className="hidden sm:flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white border border-[#EDE7DD] hover:border-[#D9CEBC] shadow-2xs transition-all">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#FAF3E4] border border-[#EFE2C6] flex items-center justify-center shrink-0 text-[#8C6B2D]">
+                        <Droplets className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-[#071B35] truncate">
+                          Everyday Wash &amp; Fold
+                        </h4>
+                        <p className="text-xs text-slate-500 truncate">
+                          Hygienic enzyme wash by weight
+                        </p>
+                      </div>
                     </div>
-                    <span className="font-extrabold text-[#071B35] text-sm">₹35 / Kg</span>
+                    <span className="bg-[#071B35] text-white text-xs font-bold px-3.5 py-1.5 rounded-full whitespace-nowrap shrink-0 shadow-2xs">
+                      ₹35 / Kg
+                    </span>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+              {/* Footer */}
+              <div className="px-4 sm:px-7 py-3 sm:py-4 bg-[#F5EFE5]/65 border-t border-[#E7E1D8] flex flex-wrap items-center justify-between gap-2">
                 <button
+                  type="button"
                   onClick={() => setCurrentView('services')}
-                  className="text-xs font-bold text-[#071B35] hover:text-[#C59B48] flex items-center space-x-1"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#FBF1DC] hover:bg-[#F5E4BE] border border-[#EBCB91]/70 text-[#071B35] text-xs font-bold transition-all flex items-center gap-2 shadow-2xs"
                 >
-                  <span>Explore Full Price Catalog</span>
+                  <Tag className="w-3.5 h-3.5 text-[#9E7932]" />
+                  <span>View Full Price List</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[11px] text-slate-400">Rewa Local Rates</span>
+                <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-medium text-slate-500">
+                  <MapPin className="w-3.5 h-3.5 text-[#9E7932]" />
+                  <span>Rewa Local Rates</span>
+                </span>
               </div>
             </div>
           </div>
@@ -760,12 +1140,39 @@ export const HomePage: React.FC = () => {
       {/* ========================================================= */}
       {/* SECTION 7: BEFORE AND AFTER TRANSFORMATION                */}
       {/* ========================================================= */}
-      <section className="py-8 sm:py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-10">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-              {/* Left Column: Draggable Slider */}
-              <div className="lg:col-span-7">
+      <section className="py-3 sm:py-10">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div className="bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-4 sm:p-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-center">
+              {/* Left Column: Heading & Copy on Mobile Left/Top, Right on Desktop */}
+              <div className="lg:col-span-5 lg:order-2 space-y-2.5 sm:space-y-4">
+                <div className="hidden sm:flex items-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
+                  <span>TRANSFORMATION</span>
+                  <span className="w-8 h-[1px] bg-[#C59B48]"></span>
+                </div>
+
+                <h2 className="text-xl sm:text-4xl font-extrabold text-[#071B35] tracking-tight leading-tight">
+                  From Stains <span className="text-[#C59B48]">to Spotless</span>
+                </h2>
+
+                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
+                  See the real difference with our professional cleaning. Gentle eco-detergents &amp; steam technology safely remove stubborn marks.
+                </p>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setCurrentView('booking')}
+                    className="min-h-[44px] px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs sm:text-sm font-bold transition-all shadow-xs inline-flex items-center space-x-2"
+                  >
+                    <span>View Results</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Draggable Slider */}
+              <div className="lg:col-span-7 lg:order-1">
                 <div
                   ref={sliderRef}
                   onMouseDown={() => setIsDraggingSlider(true)}
@@ -773,13 +1180,13 @@ export const HomePage: React.FC = () => {
                   onMouseLeave={() => setIsDraggingSlider(false)}
                   onMouseMove={handleMouseMove}
                   onTouchMove={handleTouchMove}
-                  className="relative rounded-2xl overflow-hidden aspect-[16/11] bg-slate-100 cursor-ew-resize select-none border border-slate-200 shadow-sm"
+                  className="relative rounded-2xl overflow-hidden aspect-[16/10] bg-slate-100 cursor-ew-resize select-none border border-slate-200 shadow-sm"
                 >
                   {/* Clean Shirt Base */}
                   <img
                     src="/images/after-shirt-half.jpg"
                     alt="Spotless clean garment after treatment"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover object-center"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = '/images/before-after-shirt.jpg';
                     }}
@@ -793,7 +1200,7 @@ export const HomePage: React.FC = () => {
                     <img
                       src="/images/before-shirt-half.jpg"
                       alt="Garment with stubborn stains before wash"
-                      className="h-full object-cover max-w-none"
+                      className="h-full object-cover object-center max-w-none"
                       style={{
                         width: sliderRef.current?.getBoundingClientRect().width || '100%',
                       }}
@@ -804,12 +1211,12 @@ export const HomePage: React.FC = () => {
                   </div>
 
                   {/* Before Badge */}
-                  <div className="absolute bottom-3 left-3 bg-black/80 text-white text-[10px] font-bold px-3 py-1 rounded-full pointer-events-none">
+                  <div className="absolute bottom-2.5 left-2.5 bg-black/80 text-white text-[10px] font-bold px-2.5 py-1 rounded-full pointer-events-none">
                     Before
                   </div>
 
                   {/* After Badge */}
-                  <div className="absolute bottom-3 right-3 bg-[#071B35]/90 text-white text-[10px] font-bold px-3 py-1 rounded-full pointer-events-none">
+                  <div className="absolute bottom-2.5 right-2.5 bg-[#071B35]/90 text-white text-[10px] font-bold px-2.5 py-1 rounded-full pointer-events-none">
                     After
                   </div>
 
@@ -824,36 +1231,9 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
 
-                <p className="text-[11px] text-slate-400 text-center mt-2.5">
+                <p className="hidden sm:block text-[11px] text-slate-400 text-center mt-2.5">
                   Drag the slider handle to inspect fabric transformation
                 </p>
-              </div>
-
-              {/* Right Column: Heading & Copy */}
-              <div className="lg:col-span-5 space-y-4">
-                <div className="flex items-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
-                  <span>TRANSFORMATION</span>
-                  <span className="w-8 h-[1px] bg-[#C59B48]"></span>
-                </div>
-
-                <h2 className="text-3xl sm:text-4xl font-extrabold text-[#071B35] tracking-tight leading-tight">
-                  From Stains <br />
-                  <span className="text-[#C59B48]">to Spotless</span>
-                </h2>
-
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  See the real difference with our professional cleaning. Equipped with European steam technology and gentle eco-detergents to tackle stubborn coffee, oil and collar marks safely.
-                </p>
-
-                <div className="pt-2">
-                  <button
-                    onClick={() => setCurrentView('booking')}
-                    className="px-6 py-3 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs sm:text-sm font-bold transition-all shadow-xs flex items-center space-x-2"
-                  >
-                    <span>View More Results</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -861,187 +1241,241 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* ========================================================= */}
-      {/* SECTION 8: OUR FACILITY                                   */}
+      {/* SECTION 8 & 9: COMBINED FACILITY + WHY CHOOSE US          */}
       {/* ========================================================= */}
-      <section id="facility" className="py-12 sm:py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-8">
-            {/* Left Header */}
-            <div className="lg:col-span-4 space-y-2">
-              <div className="flex items-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
-                <span>OUR FACILITY</span>
-                <span className="w-8 h-[1px] bg-[#C59B48]"></span>
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#071B35] tracking-tight">
-                Modern Facility. <br />
-                Superior Care.
-              </h2>
-              <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
-                Equipped with advanced machines, hygienic processing and trained staff for the best fabric care.
-              </p>
-              <div className="pt-2">
-                <button
-                  onClick={() => setShowFacilityModal(true)}
-                  className="px-5 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5"
-                >
-                  <span>View Our Facility</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Right 3 Photograph Cards */}
-            <div className="lg:col-span-8">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="rounded-2xl overflow-hidden border border-[#E7E1D8] aspect-[16/10] bg-slate-100 shadow-2xs group">
+      <section id="facility" className="py-3 sm:py-10">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-stretch">
+            {/* Compact Facility Card */}
+            <div className="lg:col-span-6 bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-4 sm:p-6 flex flex-col justify-between gap-4">
+              {/* Mobile Compact Horizontal Layout */}
+              <div className="flex sm:hidden items-center gap-3.5">
+                <div className="w-28 aspect-[4/3] rounded-xl overflow-hidden border border-[#E7E1D8] bg-slate-100 shrink-0">
                   <img
                     src="/images/facility-washers.jpg"
                     alt="Row of professional industrial washing machines"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    className="w-full h-full object-cover object-center"
                     onError={(e) => {
                       (e.target as HTMLImageElement).src = '/images/industrial-washer.jpg';
                     }}
                   />
                 </div>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <h2 className="text-base font-extrabold text-[#071B35] leading-tight">
+                    Modern Facility. Superior Care.
+                  </h2>
+                  <p className="text-[11px] text-slate-500 leading-snug line-clamp-2">
+                    Advanced machines, hygienic processing and trained staff.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setShowFacilityModal(true)}
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs inline-flex items-center space-x-1.5"
+                  >
+                    <span>View Facility</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
 
-                <div className="rounded-2xl overflow-hidden border border-[#E7E1D8] aspect-[16/10] bg-slate-100 shadow-2xs group">
-                  <img
-                    src="/images/facility-roller-press.jpg"
-                    alt="Industrial laundry processing equipment and roller press"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/laundry-processing.png';
-                    }}
-                  />
+              {/* Desktop / Tablet Facility Showcase */}
+              <div className="hidden sm:flex flex-col justify-between h-full gap-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
+                      <span>OUR FACILITY</span>
+                      <span className="w-8 h-[1px] bg-[#C59B48]"></span>
+                    </div>
+                    <h2 className="text-2xl font-extrabold text-[#071B35] tracking-tight">
+                      Modern Facility. Superior Care.
+                    </h2>
+                    <p className="text-xs text-slate-500 leading-relaxed max-w-md">
+                      Equipped with advanced machines, hygienic processing and trained staff for the best fabric care.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowFacilityModal(true)}
+                    className="px-4 py-2.5 rounded-full bg-[#071B35] hover:bg-[#102B4C] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-1.5 shrink-0"
+                  >
+                    <span>View Facility</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
 
-                <div className="rounded-2xl overflow-hidden border border-[#E7E1D8] aspect-[16/10] bg-slate-100 shadow-2xs group">
-                  <img
-                    src="/images/facility-ironing-tech.jpg"
-                    alt="Garment steam ironing and finishing by expert technician"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = '/images/steam-press.jpg';
-                    }}
-                  />
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="rounded-xl overflow-hidden border border-[#E7E1D8] aspect-[16/10] bg-slate-100 shadow-2xs group">
+                    <img
+                      src="/images/facility-washers.jpg"
+                      alt="Row of professional industrial washing machines"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/industrial-washer.jpg';
+                      }}
+                    />
+                  </div>
+                  <div className="rounded-xl overflow-hidden border border-[#E7E1D8] aspect-[16/10] bg-slate-100 shadow-2xs group">
+                    <img
+                      src="/images/facility-roller-press.jpg"
+                      alt="Industrial laundry processing equipment and roller press"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/laundry-processing.png';
+                      }}
+                    />
+                  </div>
+                  <div className="rounded-xl overflow-hidden border border-[#E7E1D8] aspect-[16/10] bg-slate-100 shadow-2xs group">
+                    <img
+                      src="/images/facility-ironing-tech.jpg"
+                      alt="Garment steam ironing and finishing by expert technician"
+                      className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = '/images/steam-press.jpg';
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
 
-      {/* ========================================================= */}
-      {/* SECTION 9 & 10: 2-COLUMN ROW                              */}
-      {/* (Why Choose Us? + What Our Customers Say)                 */}
-      {/* ========================================================= */}
-      <section className="py-8 sm:py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            {/* Left: Why Choose Us? (4 Horizontal Benefit Items) */}
-            <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-7 flex flex-col justify-between">
+            {/* Compact Why Choose Us? Card */}
+            <div className="lg:col-span-6 bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-4 sm:p-6 flex flex-col justify-between">
               <div>
-                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-lg sm:text-xl mb-4">
+                <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-base sm:text-xl mb-3 sm:mb-4">
                   <Award className="w-5 h-5 text-[#C59B48]" />
                   <span>Why Choose Us?</span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
-                    <Droplets className="w-5 h-5 text-[#071B35] mb-2" />
-                    <h5 className="text-[11px] font-extrabold text-[#071B35] leading-tight">
+                <div className="grid grid-cols-4 gap-2 sm:gap-3">
+                  <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
+                    <Droplets className="w-4 h-4 sm:w-5 sm:h-5 text-[#071B35] mb-1.5" />
+                    <h5 className="text-[10px] sm:text-[11px] font-extrabold text-[#071B35] leading-tight">
                       Advanced Machines
                     </h5>
                   </div>
 
-                  <div className="p-3 rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
-                    <Leaf className="w-5 h-5 text-[#071B35] mb-2" />
-                    <h5 className="text-[11px] font-extrabold text-[#071B35] leading-tight">
+                  <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
+                    <Leaf className="w-4 h-4 sm:w-5 sm:h-5 text-[#071B35] mb-1.5" />
+                    <h5 className="text-[10px] sm:text-[11px] font-extrabold text-[#071B35] leading-tight">
                       Eco-Friendly Cleaning
                     </h5>
                   </div>
 
-                  <div className="p-3 rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
-                    <Users className="w-5 h-5 text-[#071B35] mb-2" />
-                    <h5 className="text-[11px] font-extrabold text-[#071B35] leading-tight">
+                  <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
+                    <Users className="w-4 h-4 sm:w-5 sm:h-5 text-[#071B35] mb-1.5" />
+                    <h5 className="text-[10px] sm:text-[11px] font-extrabold text-[#071B35] leading-tight">
                       Expert Team
                     </h5>
                   </div>
 
-                  <div className="p-3 rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
-                    <ShieldCheck className="w-5 h-5 text-[#071B35] mb-2" />
-                    <h5 className="text-[11px] font-extrabold text-[#071B35] leading-tight">
+                  <div className="p-2 sm:p-3 rounded-xl sm:rounded-2xl bg-[#FAF8F4] border border-[#E7E1D8] text-center flex flex-col items-center">
+                    <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-[#071B35] mb-1.5" />
+                    <h5 className="text-[10px] sm:text-[11px] font-extrabold text-[#071B35] leading-tight">
                       Fabric-Safe &amp; Hygienic
                     </h5>
                   </div>
                 </div>
               </div>
 
-              <p className="text-[11px] text-slate-400 mt-4">
+              <p className="hidden sm:block text-[11px] text-slate-400 mt-4">
                 Verified fabric care protocols with 100% RO softened water and gentle temperature controls.
               </p>
             </div>
+          </div>
+        </div>
+      </section>
 
-            {/* Right: What Our Customers Say (Carousel with Previous / Next Controls) */}
-            <div className="lg:col-span-6 bg-white rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-6 sm:p-7 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center space-x-2 text-[#071B35] font-extrabold text-lg sm:text-xl">
-                    <span className="text-[#C59B48] text-2xl font-serif">“</span>
-                    <span>What Our Customers Say</span>
-                  </div>
+      {/* ========================================================= */}
+      {/* SECTION 10: SWIPEABLE TESTIMONIALS CAROUSEL               */}
+      {/* ========================================================= */}
+      <section className="py-3 sm:py-6">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div
+            onTouchStart={handleTestimonialTouchStart}
+            onTouchEnd={handleTestimonialTouchEnd}
+            className="bg-white rounded-2xl sm:rounded-3xl border border-[#E7E1D8] shadow-soft-sm p-4 sm:p-6 select-none"
+          >
+            <div className="flex items-center justify-between gap-3">
+              {/* Previous Button (44px touch target) */}
+              <button
+                type="button"
+                onClick={prevTestimonial}
+                className="w-11 h-11 rounded-full border border-slate-200 hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-600 transition-all shrink-0"
+                aria-label="Previous review"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
 
-                  {/* Carousel Controls */}
-                  <div className="flex items-center space-x-1.5">
-                    <button
-                      onClick={prevTestimonial}
-                      className="w-7 h-7 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors"
-                      aria-label="Previous review"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={nextTestimonial}
-                      className="w-7 h-7 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors"
-                      aria-label="Next review"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+              {/* Active Review Content */}
+              <div className="flex-1 min-w-0 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-5 px-1">
+                <div className="flex items-center gap-3 shrink-0">
+                  <img
+                    src={testimonials[activeTestimonialIdx].avatar}
+                    alt={testimonials[activeTestimonialIdx].name}
+                    className="w-12 h-12 rounded-full object-cover object-center border border-[#E7E1D8] shrink-0"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = '/logo-icon.png';
+                    }}
+                  />
+                  <div className="sm:hidden min-w-0">
+                    <div className="flex text-amber-400 space-x-0.5 mb-0.5">
+                      {[...Array(testimonials[activeTestimonialIdx].rating)].map((_, i) => (
+                        <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
+                      ))}
+                    </div>
+                    <h4 className="text-xs font-bold text-[#071B35] truncate">
+                      {testimonials[activeTestimonialIdx].name}
+                    </h4>
+                    <p className="text-[11px] text-slate-400">
+                      {testimonials[activeTestimonialIdx].city}
+                    </p>
                   </div>
                 </div>
 
-                {/* Star Rating */}
-                <div className="flex text-amber-400 space-x-1 mb-2">
-                  {[...Array(testimonials[activeTestimonialIdx].rating)].map((_, i) => (
-                    <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
-                  ))}
-                </div>
-
-                {/* Review Text */}
-                <p className="text-slate-700 text-xs sm:text-sm leading-relaxed italic min-h-[48px]">
-                  {testimonials[activeTestimonialIdx].text}
-                </p>
-              </div>
-
-              {/* Customer Avatar & Name */}
-              <div className="flex items-center space-x-3 pt-3 border-t border-slate-100 mt-3">
-                <img
-                  src={testimonials[activeTestimonialIdx].avatar}
-                  alt={testimonials[activeTestimonialIdx].name}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-200"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/logo-icon.png';
-                  }}
-                />
-                <div>
-                  <h4 className="text-xs font-bold text-[#071B35]">
-                    {testimonials[activeTestimonialIdx].name}
-                  </h4>
-                  <p className="text-[11px] text-slate-400">
-                    {testimonials[activeTestimonialIdx].city}
+                <div className="flex-1 min-w-0">
+                  <div className="hidden sm:flex text-amber-400 space-x-1 mb-1">
+                    {[...Array(testimonials[activeTestimonialIdx].rating)].map((_, i) => (
+                      <Star key={i} className="w-3.5 h-3.5 fill-amber-400" />
+                    ))}
+                  </div>
+                  <p className="text-slate-700 text-xs sm:text-sm leading-relaxed italic">
+                    {testimonials[activeTestimonialIdx].text}
+                  </p>
+                  <p className="hidden sm:block text-xs font-bold text-[#071B35] mt-1.5">
+                    {testimonials[activeTestimonialIdx].name}{' '}
+                    <span className="font-normal text-slate-400">
+                      • {testimonials[activeTestimonialIdx].city}
+                    </span>
                   </p>
                 </div>
               </div>
+
+              {/* Next Button (44px touch target) */}
+              <button
+                type="button"
+                onClick={nextTestimonial}
+                className="w-11 h-11 rounded-full border border-slate-200 hover:bg-slate-100 active:scale-95 flex items-center justify-center text-slate-600 transition-all shrink-0"
+                aria-label="Next review"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Pagination Dots */}
+            <div className="flex items-center justify-center gap-1.5 mt-3">
+              {testimonials.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveTestimonialIdx(idx)}
+                  aria-label={`View testimonial ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all ${
+                    idx === activeTestimonialIdx
+                      ? 'w-5 bg-[#071B35]'
+                      : 'w-2 bg-slate-300 hover:bg-slate-400'
+                  }`}
+                />
+              ))}
             </div>
           </div>
         </div>
@@ -1050,21 +1484,21 @@ export const HomePage: React.FC = () => {
       {/* ========================================================= */}
       {/* SECTION 11: PICKUP AND DELIVERY BANNER                    */}
       {/* ========================================================= */}
-      <section className="py-6 sm:py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-[#071B35] rounded-3xl p-6 sm:p-9 shadow-soft-md text-white relative overflow-hidden">
+      <section className="py-3 sm:py-8">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div className="bg-[#071B35] rounded-2xl sm:rounded-3xl p-4 sm:p-9 shadow-soft-md text-white relative overflow-hidden">
             {/* Subtle Washing Machine Drum Watermark */}
             <div className="absolute -right-8 -bottom-8 w-48 h-48 rounded-full border-8 border-white/5 pointer-events-none flex items-center justify-center">
               <div className="w-32 h-32 rounded-full border-4 border-white/5"></div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-center relative z-10">
               {/* Left: White Delivery Van with Logo */}
               <div className="lg:col-span-4 flex items-center justify-center">
                 <img
                   src="/images/delivery-van-lounge.png"
                   alt="The Laundry Lounge doorstep pickup van"
-                  className="max-h-24 sm:max-h-28 object-contain drop-shadow-xl"
+                  className="max-h-20 sm:max-h-28 object-contain drop-shadow-xl"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = '/logo-icon.png';
                   }}
@@ -1072,9 +1506,9 @@ export const HomePage: React.FC = () => {
               </div>
 
               {/* Center & Right: Copy & Availability Input */}
-              <div className="lg:col-span-8 space-y-3">
+              <div className="lg:col-span-8 space-y-2.5 sm:space-y-3">
                 <div>
-                  <h3 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+                  <h3 className="text-lg sm:text-3xl font-extrabold text-white tracking-tight">
                     Schedule a Pickup Today!
                   </h3>
                   <p className="text-slate-300 text-xs sm:text-sm mt-0.5">
@@ -1090,12 +1524,12 @@ export const HomePage: React.FC = () => {
                       value={areaInput}
                       onChange={(e) => setAreaInput(e.target.value)}
                       placeholder="Enter your area / pincode"
-                      className="w-full pl-10 pr-4 py-2.5 sm:py-3 rounded-full bg-white text-slate-900 text-xs sm:text-sm font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#EBCB91]"
+                      className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-full bg-white text-slate-900 text-xs sm:text-sm font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#EBCB91]"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="px-6 py-2.5 sm:py-3 rounded-full bg-[#EBCB91] hover:bg-[#dfbd7f] text-[#071B35] text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center justify-center space-x-1.5 shrink-0"
+                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#EBCB91] hover:bg-[#dfbd7f] text-[#071B35] text-xs sm:text-sm font-bold transition-all shadow-sm flex items-center justify-center space-x-1.5 shrink-0"
                   >
                     <span>Check Availability</span>
                     <ArrowRight className="w-4 h-4" />
@@ -1104,7 +1538,7 @@ export const HomePage: React.FC = () => {
 
                 {checkStatus.tested && (
                   <div
-                    className={`text-xs font-semibold px-3 py-1.5 rounded-xl ${
+                    className={`text-xs font-semibold px-3 py-2 rounded-xl ${
                       checkStatus.available
                         ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                         : 'bg-amber-500/20 text-amber-200 border border-amber-500/30'
@@ -1113,6 +1547,7 @@ export const HomePage: React.FC = () => {
                     {checkStatus.message}
                     {checkStatus.available && (
                       <button
+                        type="button"
                         onClick={() => setCurrentView('booking')}
                         className="ml-2 underline font-bold text-white hover:text-[#EBCB91]"
                       >
@@ -1130,19 +1565,19 @@ export const HomePage: React.FC = () => {
       {/* ========================================================= */}
       {/* SECTION 12: FAQ ACCORDION & 2 BRANCHES                    */}
       {/* ========================================================= */}
-      <section id="faq" className="py-12 sm:py-16">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center space-y-2 mb-8">
-            <div className="flex items-center justify-center space-x-2 text-xs font-bold text-[#C59B48] uppercase tracking-wider">
+      <section id="faq" className="py-5 sm:py-12">
+        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 lg:px-8">
+          <div className="text-center space-y-1 sm:space-y-2 mb-4 sm:mb-8">
+            <div className="flex items-center justify-center space-x-2 text-[11px] sm:text-xs font-bold text-[#C59B48] uppercase tracking-wider">
               <span>FAQ</span>
               <span className="w-8 h-[1px] bg-[#C59B48]"></span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-[#071B35] tracking-tight">
+            <h2 className="text-xl sm:text-3xl font-extrabold text-[#071B35] tracking-tight">
               Frequently Asked Questions
             </h2>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5 sm:space-y-3">
             {localFaqs.map((faq, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
@@ -1151,8 +1586,9 @@ export const HomePage: React.FC = () => {
                   className="bg-white rounded-2xl border border-[#E7E1D8] overflow-hidden transition-all shadow-2xs"
                 >
                   <button
+                    type="button"
                     onClick={() => toggleFaq(idx)}
-                    className="w-full px-5 py-4 text-left flex items-center justify-between text-xs sm:text-sm font-bold text-[#071B35] hover:bg-slate-50 transition-colors"
+                    className="w-full min-h-[44px] px-4 sm:px-5 py-3 sm:py-4 text-left flex items-center justify-between gap-3 text-xs sm:text-sm font-bold text-[#071B35] hover:bg-slate-50 transition-colors"
                   >
                     <span>{faq.q}</span>
                     {isOpen ? (
@@ -1163,7 +1599,7 @@ export const HomePage: React.FC = () => {
                   </button>
 
                   {isOpen && (
-                    <div className="px-5 pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-3">
+                    <div className="px-4 sm:px-5 pb-3.5 sm:pb-4 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100 pt-2.5 sm:pt-3">
                       {faq.a}
                     </div>
                   )}
@@ -1173,29 +1609,29 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* 2 Flagship Branches Info Box */}
-          <div className="mt-10 bg-white rounded-2xl border border-[#E7E1D8] p-6 shadow-2xs">
-            <div className="flex items-center space-x-2 font-bold text-sm text-[#071B35] mb-3">
+          <div className="mt-5 sm:mt-10 bg-white rounded-2xl border border-[#E7E1D8] p-4 sm:p-6 shadow-2xs">
+            <div className="flex items-center space-x-2 font-bold text-xs sm:text-sm text-[#071B35] mb-3">
               <MapPin className="w-4 h-4 text-[#C59B48]" />
               <span>Our 2 Retail Flagship Branches in Rewa:</span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 text-xs">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]">
                 <p className="font-extrabold text-[#071B35]">Branch 1: The Laundry Lounge (Arun Nagar)</p>
                 <p className="text-slate-600 mt-1">
                   Near Gayatri School, In Front of Apna Super Bazar, Arun Nagar, Rewa (M.P.)
                 </p>
-                <a href="tel:9893733683" className="text-[#071B35] font-bold mt-2 inline-block hover:underline">
+                <a href="tel:9893733683" className="text-[#071B35] font-bold mt-2 inline-flex items-center min-h-[44px] sm:min-h-0 hover:underline">
                   📞 98937 33683
                 </a>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]">
+              <div className="p-3 sm:p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E7E1D8]">
                 <p className="font-extrabold text-[#071B35]">Branch 2: Hari Om Laundry (Ring Road)</p>
                 <p className="text-slate-600 mt-1">
                   Behind Hotel The Vijay Villas, Gadariya Ring Road, Rewa (M.P.)
                 </p>
-                <a href="tel:9329838804" className="text-[#071B35] font-bold mt-2 inline-block hover:underline">
+                <a href="tel:9329838804" className="text-[#071B35] font-bold mt-2 inline-flex items-center min-h-[44px] sm:min-h-0 hover:underline">
                   📞 93298 38804
                 </a>
               </div>

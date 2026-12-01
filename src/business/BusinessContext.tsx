@@ -33,6 +33,7 @@ import {
   DEFAULT_BILLING_SETTINGS,
 } from './seedData';
 import { Order } from '../types';
+import { fetchNamespaceState, pushStateKey, wipeBackendDatabase } from '../utils/dbSync';
 import { useApp } from '../context/AppContext';
 
 interface BusinessContextType {
@@ -115,10 +116,29 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const saveLocal = (key: string, data: any) => {
     try {
       localStorage.setItem(`mbb_business_${key}`, JSON.stringify(data));
+      pushStateKey('business', key, data);
     } catch (e) {
       console.error('Failed saving to localStorage', e);
     }
   };
+
+  // Hydrate business state from MongoDB when backend is connected
+  useEffect(() => {
+    fetchNamespaceState('business').then((remote) => {
+      if (!remote) return;
+      if (Array.isArray(remote.documents)) setDocuments(remote.documents);
+      if (Array.isArray(remote.parties)) setParties(remote.parties);
+      if (Array.isArray(remote.products)) setProducts(remote.products);
+      if (Array.isArray(remote.warehouses)) setWarehouses(remote.warehouses);
+      if (Array.isArray(remote.stockLedger)) setStockLedger(remote.stockLedger);
+      if (Array.isArray(remote.stockAdjustments)) setStockAdjustments(remote.stockAdjustments);
+      if (Array.isArray(remote.stockTransfers)) setStockTransfers(remote.stockTransfers);
+      if (Array.isArray(remote.chartOfAccounts)) setChartOfAccounts(remote.chartOfAccounts);
+      if (Array.isArray(remote.journalEntries)) setJournalEntries(remote.journalEntries);
+      if (remote.billingSettings) setBillingSettings(remote.billingSettings);
+      if (remote.subscription) setSubscription(remote.subscription);
+    });
+  }, []);
 
   // State initialization
   const [documents, setDocuments] = useState<BusinessDocument[]>(() =>
@@ -1435,6 +1455,7 @@ export const BusinessProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const eraseAllBusinessData = () => {
+    wipeBackendDatabase();
     try {
       Object.keys(localStorage).forEach((key) => {
         if (key.startsWith('laundry_lounge_') || key.startsWith('mbb_business_')) {

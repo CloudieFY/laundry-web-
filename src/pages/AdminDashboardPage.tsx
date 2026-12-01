@@ -59,6 +59,10 @@ import {
   ToggleRight,
   EyeOff,
   Sliders,
+  Activity,
+  BarChart3,
+  Globe,
+  MousePointerClick,
 } from 'lucide-react';
 import {
   OrderStatus,
@@ -77,6 +81,8 @@ import { AccountingSuite } from '../components/admin/AccountingSuite';
 import { ChangeServiceImageModal, compressImageFile } from '../components/admin/ChangeServiceImageModal';
 import { InvoiceDesigner } from '../components/admin/InvoiceDesigner';
 import { CustomerDuesManager } from '../components/admin/CustomerDuesManager';
+import { AnalyticsSuite, AnalyticsSubTab } from '../components/admin/analytics/AnalyticsSuite';
+import { getLiveVisitors } from '../analytics/analyticsStore';
 import {
   BusinessDashboardView,
   BillingInvoicesView,
@@ -196,6 +202,7 @@ export const AdminDashboardPage: React.FC = () => {
     | 'settings'
     | 'reports'
     | 'audit'
+    | AnalyticsSubTab
   >('biz_dashboard');
 
   // Order filters
@@ -792,6 +799,25 @@ export const AdminDashboardPage: React.FC = () => {
       ],
     },
     {
+      title: 'ANALYTICS',
+      badge: 'Live',
+      items: [
+        { id: 'analytics_overview', label: 'Overview', icon: BarChart3 },
+        {
+          id: 'analytics_live',
+          label: 'Live Visitors',
+          icon: Activity,
+          badge: getLiveVisitors().length,
+        },
+        { id: 'analytics_behaviour', label: 'Customer Behaviour', icon: MousePointerClick },
+        { id: 'analytics_funnel', label: 'Conversion Funnel', icon: TrendingUp },
+        { id: 'analytics_carts', label: 'Cart Abandonment', icon: ShoppingCart },
+        { id: 'analytics_sources', label: 'Traffic Sources', icon: Globe },
+        { id: 'analytics_pages', label: 'Page Performance', icon: Eye },
+        { id: 'analytics_settings', label: 'Analytics Settings', icon: Settings },
+      ],
+    },
+    {
       title: 'SETTINGS & AUDIT',
       items: [
         { id: 'invoicedesigner', label: 'Invoice Designer', icon: Printer, badge: 'Branch 1 & 2' },
@@ -970,6 +996,14 @@ export const AdminDashboardPage: React.FC = () => {
 
         {/* Content Area */}
         <div className="lg:col-span-9 space-y-6">
+          {/* ANALYTICS SUITE */}
+          {activeTab.startsWith('analytics_') && (
+            <AnalyticsSuite
+              activeSubTab={activeTab as AnalyticsSubTab}
+              onNavigateSubTab={(tab) => setActiveTab(tab)}
+            />
+          )}
+
           {/* BUSINESS MANAGEMENT TABS (MY BILLBOOK SUITE) */}
           {activeTab === 'biz_dashboard' && (
             <BusinessDashboardView

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { MessageCircle, X, Send } from 'lucide-react';
+import { recordEvent } from '../analytics/analyticsStore';
 
 export const FloatingWhatsApp: React.FC = () => {
   const { businessSettings } = useApp();
@@ -8,6 +9,9 @@ export const FloatingWhatsApp: React.FC = () => {
   const [customMsg, setCustomMsg] = useState('');
 
   const sendWhatsApp = (msgText?: string) => {
+    recordEvent('whatsapp_clicked', {
+      eventProperties: { source: 'floating_whatsapp', hasPrompt: Boolean(msgText) },
+    });
     const textToSend = encodeURIComponent(
       msgText || customMsg || businessSettings.whatsappMessageTemplate
     );
@@ -24,7 +28,7 @@ export const FloatingWhatsApp: React.FC = () => {
   ];
 
   return (
-    <div className="fixed bottom-20 sm:bottom-6 right-3 sm:right-6 z-40">
+    <div className="fixed bottom-24 sm:bottom-6 right-3 sm:right-6 z-40">
       {/* Chat Popover */}
       {isOpen && (
         <div className="mb-3 w-[calc(100vw-2rem)] max-w-xs sm:w-80 max-h-[80vh] flex flex-col bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">

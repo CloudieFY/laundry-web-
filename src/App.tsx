@@ -19,6 +19,7 @@ import { LaundryStaffPage } from './pages/LaundryStaffPage';
 import { DeliveryStaffPage } from './pages/DeliveryStaffPage';
 
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { AnalyticsProvider } from './analytics/AnalyticsContext';
 
 export const AppContent: React.FC = () => {
   const { currentView, setCurrentView, switchUserRole, toasts, dismissToast } = useApp();
@@ -57,7 +58,8 @@ export const AppContent: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans selection:bg-brand-500 selection:text-white pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:pb-0 overflow-x-hidden">
+    <AnalyticsProvider>
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans selection:bg-brand-500 selection:text-white pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:pb-0 overflow-x-hidden">
       {/* Top Navigation */}
       <Navbar
         onOpenCart={() => setCartOpen(true)}
@@ -129,5 +131,6 @@ export const AppContent: React.FC = () => {
         ))}
       </div>
     </div>
+    </AnalyticsProvider>
   );
 };
