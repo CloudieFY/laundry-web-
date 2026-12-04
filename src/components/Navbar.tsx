@@ -276,30 +276,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenCart, onOpenAuth }) => {
               )}
             </div>
 
-            {/* Admin or User Login Button */}
-            {currentUser.role === 'admin' ? (
-              <button
-                onClick={() => setCurrentView('admin-dashboard')}
-                className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs ${
-                  currentView === 'admin-dashboard'
-                    ? 'bg-[#071B35] text-white'
-                    : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                }`}
-                title="Admin Control Center"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Admin</span>
-              </button>
-            ) : (
-              <button
-                onClick={onOpenAuth}
-                className="hidden sm:flex px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all shadow-2xs items-center space-x-1"
-                title="Account Login"
-              >
-                <User className="w-3.5 h-3.5 text-slate-600" />
-                <span>Login</span>
-              </button>
-            )}
+            {/* User Login / Account Button */}
+            <button
+              onClick={onOpenAuth}
+              className="hidden sm:flex px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-all shadow-2xs items-center space-x-1"
+              title="Account Login"
+            >
+              <User className="w-3.5 h-3.5 text-slate-600" />
+              <span>Login</span>
+            </button>
 
             {/* Mobile Menu Hamburger */}
             <button
